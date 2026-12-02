@@ -12443,6 +12443,16 @@ jQuery(async function () {
 
     $('.drawer-toggle').on('click', doNavbarIconClick);
 
+    $('#welcomePageNavIcon').on('click', async function () {
+        if (isGenerating()) {
+            toastr.info(t`Please stop the message generation first.`);
+            return;
+        }
+        $('.openIcon').not('.drawerPinnedOpen').toggleClass('closedIcon openIcon');
+        $('.openDrawer').not('.pinnedOpen').toggleClass('closedDrawer openDrawer');
+        await closeCurrentChat();
+    });
+
     $('#quick_characters_search').on('input', function () {
         renderQuickCharactersList(String($(this).val() ?? ''));
     });

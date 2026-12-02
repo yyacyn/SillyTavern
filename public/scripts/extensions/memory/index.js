@@ -13,6 +13,7 @@ import {
     saveSettingsDebounced,
     substituteParamsExtended,
     generateRaw,
+    getMaxContextTokens,
     getMaxPromptTokens,
     setExtensionPrompt,
     streamingProcessor,
@@ -27,7 +28,7 @@ import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
 import { macros, MacroCategory } from '../../macros/macro-system.js';
-import { countWebLlmTokens, generateWebLlmChatPrompt, getWebLlmContextSize, isWebLlmSupported } from '../shared.js';
+import { ConnectionManagerRequestService, countWebLlmTokens, generateWebLlmChatPrompt, getWebLlmContextSize, isWebLlmSupported } from '../shared.js';
 import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
 import { removeReasoningFromString } from '../../reasoning.js';
 import { MacrosParser } from '/scripts/macros.js';
@@ -67,11 +68,17 @@ async function getSourceContextSize() {
         return overrideLength > 0 ? (maxContext - overrideLength) : Math.round(maxContext * 0.75);
     }
 
-    if (extension_settings.source === summary_sources.extras) {
+    if (extension_settings.memory.source === summary_sources.extras) {
         return 1024 - 64;
     }
 
-    return getMaxPromptTokens(overrideLength);
+    const maxPromptTokens = getMaxPromptTokens(overrideLength);
+    if (maxPromptTokens > 0) {
+        return maxPromptTokens;
+    }
+
+    const maxContext = getMaxContextTokens();
+    return maxContext > 0 ? Math.round(maxContext * 0.75) : 4096;
 }
 
 const formatMemoryValue = function (value) {
@@ -94,6 +101,7 @@ const summary_sources = {
     'extras': 'extras',
     'main': 'main',
     'webllm': 'webllm',
+    'connection_profile': 'connection_profile',
 };
 
 const prompt_builders = {
@@ -109,6 +117,7 @@ const defaultSettings = {
     memoryFrozen: false,
     SkipWIAN: false,
     source: summary_sources.extras,
+    connectionProfile: '',
     prompt: defaultPrompt,
     template: defaultTemplate,
     position: extension_prompt_types.IN_PROMPT,
@@ -150,6 +159,7 @@ function loadSettings() {
     }
 
     $('#summary_source').val(extension_settings.memory.source).trigger('change');
+    $('#summary_connection_profile').val(extension_settings.memory.connectionProfile);
     $('#memory_frozen').prop('checked', extension_settings.memory.memoryFrozen).trigger('input');
     $('#memory_skipWIAN').prop('checked', extension_settings.memory.SkipWIAN).trigger('input');
     $('#memory_prompt').val(extension_settings.memory.prompt).trigger('input');
@@ -255,6 +265,11 @@ function switchSourceControls(value) {
         const source = element.dataset.summarySource.split(',').map(s => s.trim());
         $(element).toggle(source.includes(value));
     });
+}
+
+function onConnectionProfileChange() {
+    extension_settings.memory.connectionProfile = String($(this).val() ?? '');
+    saveSettingsDebounced();
 }
 
 function onMemoryFrozenInput() {
@@ -425,6 +440,11 @@ async function onChatEvent() {
         return;
     }
 
+    // Connection Profile is not selected
+    if (extension_settings.memory.source === summary_sources.connection_profile && !extension_settings.memory.connectionProfile) {
+        return;
+    }
+
     // Streaming in-progress
     if (streamingProcessor && !streamingProcessor.isFinished) {
         return;
@@ -485,9 +505,18 @@ async function forceSummarizeChat(quiet) {
     const skipWIAN = extension_settings.memory.SkipWIAN;
 
     const toast = quiet ? jQuery() : toastr.info('Summarizing chat...', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
-    const value = extension_settings.memory.source === summary_sources.main
-        ? await summarizeChatMain(context, true, skipWIAN)
-        : await summarizeChatWebLLM(context, true);
+    let value = '';
+    switch (extension_settings.memory.source) {
+        case summary_sources.main:
+            value = await summarizeChatMain(context, true, skipWIAN);
+            break;
+        case summary_sources.connection_profile:
+            value = await summarizeChatConnectionProfile(context, true);
+            break;
+        default:
+            value = await summarizeChatWebLLM(context, true);
+            break;
+    }
 
     toastr.clear(toast);
 
@@ -527,6 +556,20 @@ async function summarizeCallback(args, text) {
                 const params = extension_settings.memory.overrideResponseLength > 0 ? { max_tokens: extension_settings.memory.overrideResponseLength } : {};
                 return await generateWebLlmChatPrompt(messages, params);
             }
+            case summary_sources.connection_profile: {
+                const profileId = extension_settings.memory.connectionProfile;
+                if (!profileId) {
+                    toastr.warning('Please select a Connection Profile for summarization.');
+                    return '';
+                }
+                const messages = [{ role: 'system', content: prompt }, { role: 'user', content: text }].filter(m => m.content);
+                const maxTokens = extension_settings.memory.overrideResponseLength > 0 ? extension_settings.memory.overrideResponseLength : undefined;
+                const response = await ConnectionManagerRequestService.sendRequest(profileId, messages, maxTokens, { stream: false, extractData: true });
+                const rawSummary = typeof response === 'object' && response !== null && 'content' in response
+                    ? String(response.content || '')
+                    : String(response || '');
+                return removeReasoningFromString(rawSummary);
+            }
             default:
                 toastr.warning('Invalid summarization source specified');
                 return '';
@@ -549,6 +592,9 @@ async function summarizeChat(context) {
             break;
         case summary_sources.webllm:
             await summarizeChatWebLLM(context, false);
+            break;
+        case summary_sources.connection_profile:
+            await summarizeChatConnectionProfile(context, false);
             break;
         default:
             break;
@@ -625,6 +671,84 @@ async function getSummaryPromptForNow(context, force) {
     return prompt;
 }
 
+async function summarizeChatConnectionProfile(context, force) {
+    const profileId = extension_settings.memory.connectionProfile;
+    if (!profileId) {
+        if (force) {
+            toastr.warning('Please select a Connection Profile for summarization.');
+        }
+        return null;
+    }
+
+    const prompt = await getSummaryPromptForNow(context, force);
+
+    if (!prompt) {
+        return null;
+    }
+
+    const { rawPrompt, lastUsedIndex } = await getRawSummaryPrompt(context, prompt, { includeLastMessage: force });
+
+    if (lastUsedIndex === null || lastUsedIndex === -1) {
+        if (force) {
+            toastr.info('To try again, remove the latest summary.', 'No messages found to summarize');
+        }
+
+        return null;
+    }
+
+    const messages = [
+        { role: 'system', content: prompt },
+        { role: 'user', content: rawPrompt },
+    ].filter(m => m.content);
+
+    const maxTokens = extension_settings.memory.overrideResponseLength > 0
+        ? extension_settings.memory.overrideResponseLength
+        : undefined;
+
+    try {
+        inApiCall = true;
+        const response = await ConnectionManagerRequestService.sendRequest(
+            profileId,
+            messages,
+            maxTokens,
+            { stream: false, extractData: true },
+        );
+        const rawSummary = typeof response === 'object' && response !== null && 'content' in response
+            ? String(response.content || '')
+            : String(response || '');
+        const summary = removeReasoningFromString(rawSummary);
+
+        if (!summary) {
+            const hasReasoning = typeof response === 'object' && response !== null && Boolean(response.reasoning);
+            if (hasReasoning) {
+                console.warn('Empty summary received: model used all completion tokens on reasoning.');
+                if (force) {
+                    toastr.warning('Model spent all tokens on reasoning and returned no content. Increase "API response length" in Summary Settings (e.g. 2048+).', 'Summary truncated');
+                }
+            } else {
+                console.warn('Empty summary received');
+            }
+            return null;
+        }
+
+        // something changed during summarization request
+        if (isContextChanged(context)) {
+            return null;
+        }
+
+        setMemoryContext(summary, true, lastUsedIndex);
+        return summary;
+    } catch (error) {
+        console.error('Connection Profile summarization failed:', error);
+        if (force) {
+            toastr.error(String(error), 'Failed to summarize chat');
+        }
+        return null;
+    } finally {
+        inApiCall = false;
+    }
+}
+
 async function summarizeChatWebLLM(context, force) {
     if (!isWebLlmSupported()) {
         return;
@@ -636,7 +760,7 @@ async function summarizeChatWebLLM(context, force) {
         return;
     }
 
-    const { rawPrompt, lastUsedIndex } = await getRawSummaryPrompt(context, prompt);
+    const { rawPrompt, lastUsedIndex } = await getRawSummaryPrompt(context, prompt, { includeLastMessage: force });
 
     if (lastUsedIndex === null || lastUsedIndex === -1) {
         if (force) {
@@ -712,7 +836,7 @@ async function summarizeChatMain(context, force, skipWIAN) {
                 deactivateSendButtons();
             }
 
-            const { rawPrompt, lastUsedIndex } = await getRawSummaryPrompt(context, prompt);
+            const { rawPrompt, lastUsedIndex } = await getRawSummaryPrompt(context, prompt, { includeLastMessage: force });
 
             if (lastUsedIndex === null || lastUsedIndex === -1) {
                 if (force) {
@@ -758,7 +882,7 @@ async function summarizeChatMain(context, force, skipWIAN) {
  * @param {string} prompt Summarization system prompt
  * @returns {Promise<{rawPrompt: string, lastUsedIndex: number}>} Raw summarization prompt
  */
-async function getRawSummaryPrompt(context, prompt) {
+async function getRawSummaryPrompt(context, prompt, { includeLastMessage = false } = {}) {
     /**
      * Get the memory string from the chat buffer.
      * @param {boolean} includeSystem Include prompt into the memory string
@@ -785,7 +909,9 @@ async function getRawSummaryPrompt(context, prompt) {
     const chat = context.chat.slice();
     const latestSummary = getLatestMemoryFromChat(chat);
     const latestSummaryIndex = getIndexOfLatestChatSummary(chat);
-    chat.pop(); // We always exclude the last message from the buffer
+    if (!includeLastMessage) {
+        chat.pop(); // We always exclude the last message from the buffer
+    }
     const chatBuffer = [];
     const PADDING = 64;
     const PROMPT_SIZE = await getSourceContextSize();
@@ -1040,6 +1166,7 @@ function setupListeners() {
     $('#memory_frozen').off('input').on('input', onMemoryFrozenInput);
     $('#memory_skipWIAN').off('input').on('input', onMemorySkipWIANInput);
     $('#summary_source').off('change').on('change', onSummarySourceChange);
+    $('#summary_connection_profile').off('change.memoryProfile').on('change.memoryProfile', onConnectionProfileChange);
     $('#memory_prompt_words').off('input').on('input', onMemoryPromptWordsInput);
     $('#memory_prompt_interval').off('input').on('input', onMemoryPromptIntervalInput);
     $('#memory_prompt').off('input').on('input', onMemoryPromptInput);
@@ -1076,6 +1203,18 @@ export async function init() {
 
     await addExtensionControls();
     loadSettings();
+    try {
+        ConnectionManagerRequestService.handleDropdown(
+            '#summary_connection_profile',
+            extension_settings.memory.connectionProfile,
+            (profile) => {
+                extension_settings.memory.connectionProfile = profile?.id ?? '';
+                saveSettingsDebounced();
+            },
+        );
+    } catch (error) {
+        console.warn('Connection Manager not available for Summarize extension:', error);
+    }
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.makeLast(event_types.CHARACTER_MESSAGE_RENDERED, onChatEvent);
     for (const event of [event_types.MESSAGE_DELETED, event_types.MESSAGE_UPDATED, event_types.MESSAGE_SWIPED]) {
