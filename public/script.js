@@ -4296,7 +4296,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     // Prevent generation from shallow characters
     await unshallowCharacter(this_chid);
 
-    const reportedType = (!type || type === 'normal') ? 'swipe' : type;
+    const reportedType = (!type || type === 'normal' || type === 'quiet') ? 'swipe' : type;
 
     // Occurs every time, even if the generation is aborted due to slash commands execution
     await eventSource.emit(event_types.GENERATION_STARTED, reportedType, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage }, dryRun);
