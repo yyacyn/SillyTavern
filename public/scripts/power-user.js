@@ -340,6 +340,7 @@ export const power_user = {
     click_to_edit: false,
     media_display: MEDIA_DISPLAY.LIST,
     image_overswipe: IMAGE_OVERSWIPE.GENERATE,
+    split_char_chat: false,
 };
 
 let themes = [];
@@ -529,6 +530,13 @@ function switchReducedMotion() {
 function switchCompactInputArea() {
     $('#send_form').toggleClass('compact', power_user.compact_input_area);
     $('#compact_input_area').prop('checked', power_user.compact_input_area);
+}
+
+function switchSplitCharChat() {
+    const enabled = !!power_user.split_char_chat;
+    $('#split_char_chat').prop('checked', enabled);
+    $('body').toggleClass('split_char_chat', enabled);
+    eventSource.emit('split_char_chat_toggled', enabled);
 }
 
 function switchSwipeNumAllMessages() {
@@ -1804,6 +1812,7 @@ export async function loadPowerUserSettings(settings, data) {
     $(`#character_sort_order option[data-order="${power_user.sort_order}"][data-field="${power_user.sort_field}"]`).prop('selected', true);
     switchReducedMotion();
     switchCompactInputArea();
+    switchSplitCharChat();
     reloadMarkdownProcessor();
     await loadInstructMode(data);
     await loadContextSettings();
@@ -4020,6 +4029,12 @@ jQuery(() => {
     $('#compact_input_area').on('input', function () {
         power_user.compact_input_area = !!$(this).prop('checked');
         switchCompactInputArea();
+        saveSettingsDebounced();
+    });
+
+    $('#split_char_chat').on('input', function () {
+        power_user.split_char_chat = !!$(this).prop('checked');
+        switchSplitCharChat();
         saveSettingsDebounced();
     });
 

@@ -184,6 +184,7 @@ import {
     clamp,
     shakeElement,
     createTimeout,
+    getSanitizedFilename,
 } from './scripts/utils.js';
 import { debounce_timeout, GENERATION_TYPE_TRIGGERS, IGNORE_SYMBOL, inject_ids, MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, OVERSWIPE_BEHAVIOR, SCROLL_BEHAVIOR, SWIPE_DIRECTION, SWIPE_SOURCE, SWIPE_STATE } from './scripts/constants.js';
 
@@ -4295,8 +4296,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     // Prevent generation from shallow characters
     await unshallowCharacter(this_chid);
 
+    const reportedType = (!type || type === 'normal') ? 'swipe' : type;
+
     // Occurs every time, even if the generation is aborted due to slash commands execution
-    await eventSource.emit(event_types.GENERATION_STARTED, type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage }, dryRun);
+    await eventSource.emit(event_types.GENERATION_STARTED, reportedType, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage }, dryRun);
 
     // Don't recreate abort controller if signal is passed
     if (!(abortController && signal)) {
@@ -4318,7 +4321,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     }
 
     // Occurs only if the generation is not aborted due to slash commands execution
-    await eventSource.emit(event_types.GENERATION_AFTER_COMMANDS, type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage }, dryRun);
+    await eventSource.emit(event_types.GENERATION_AFTER_COMMANDS, reportedType, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage }, dryRun);
 
     if (main_api == 'kobold' && kai_settings.streaming_kobold && !kai_flags.can_use_streaming) {
         toastr.error(t`Streaming is enabled, but the version of Kobold used does not support token streaming.`, undefined, { timeOut: 10000, preventDuplicates: true });
@@ -4511,14 +4514,20 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             titles.push(chatItem.extra.title);
         }
         if (Array.isArray(chatItem?.extra?.media)) {
-            for (const mediaItem of chatItem.extra.media) {
-                if (mediaItem?.title && mediaItem?.append_title) {
+            const mediaIndex = chatItem?.extra?.media_index;
+            const useSelectedOnly = chatItem?.extra?.media_display !== MEDIA_DISPLAY.LIST && Number.isInteger(mediaIndex);
+            for (let mIdx = 0; mIdx < chatItem.extra.media.length; mIdx++) {
+                const mediaItem = chatItem.extra.media[mIdx];
+                if (!mediaItem?.title) continue;
+                if (mediaItem.append_title) {
                     titles.push(mediaItem.title);
+                } else if (mediaItem.type === MEDIA_TYPE.IMAGE && (!useSelectedOnly || mIdx === mediaIndex) && !regexedMessage.includes(mediaItem.title)) {
+                    titles.push(`[Image: ${mediaItem.title}]`);
                 }
             }
         }
         if (titles.length > 0) {
-            regexedMessage = `${regexedMessage}\n\n${titles.join('\n\n')}`;
+            regexedMessage = regexedMessage ? `${regexedMessage}\n\n${titles.join('\n\n')}` : titles.join('\n\n');
         }
 
         return {
@@ -4630,7 +4639,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         characterDepthPrompt: charDepthPrompt,
         scenario: scenario,
         creatorNotes: creatorNotes,
-        trigger: GENERATION_TYPE_TRIGGERS.includes(type) ? type : 'normal',
+        trigger: GENERATION_TYPE_TRIGGERS.includes(reportedType) ? reportedType : 'normal',
     };
     const { worldInfoString, worldInfoBefore, worldInfoAfter, worldInfoExamples, worldInfoDepth, outletEntries } = await getWorldInfoPrompt(chatForWI, this_max_context, dryRun, globalScanData);
     setExtensionPrompt(inject_ids.QUIET_PROMPT, '', extension_prompt_types.IN_PROMPT, 0, true);
@@ -5291,7 +5300,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 worldInfoAfter: worldInfoAfter,
                 extensionPrompts: extension_prompts,
                 bias: promptBias,
-                type: type,
+                type: reportedType,
                 quietPrompt: quiet_prompt,
                 quietImage: quietImage,
                 cyclePrompt: cyclePrompt,
@@ -10931,6 +10940,220 @@ export async function newAssistantChat({ temporary = false } = {}) {
 }
 
 /**
+ * Initializes the split-view character image panel on the left side of the chat.
+ * @returns {void}
+ */
+function initSplitCharImagePanel() {
+    const STORAGE_KEY = 'split_char_image_map';
+    const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']);
+    let galleryUrls = [];
+    let galleryIndex = -1;
+
+    function getImageMap() {
+        try {
+            return JSON.parse(accountStorage.getItem(STORAGE_KEY) || '{}') || {};
+        } catch {
+            return {};
+        }
+    }
+
+    function setImageForChar(avatarKey, url) {
+        const map = getImageMap();
+        if (url) {
+            map[avatarKey] = url;
+        } else {
+            delete map[avatarKey];
+        }
+        accountStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    }
+
+    function getCurrentChar() {
+        if (selected_group || this_chid === undefined || !characters[this_chid]) {
+            return null;
+        }
+        return characters[this_chid];
+    }
+
+    function getAvatarUrl(char) {
+        if (!char || !char.avatar || char.avatar === 'none') {
+            return default_avatar;
+        }
+        return `/characters/${encodeURIComponent(char.avatar)}`;
+    }
+
+    async function loadGalleryUrls(char) {
+        if (!char) return [];
+        const folderName = extension_settings?.gallery?.folders?.[char.avatar] ?? char.name;
+        if (!folderName) return [];
+        try {
+            const response = await fetch('/api/images/list', {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({
+                    folder: folderName,
+                    sortField: 'date',
+                    sortOrder: 'desc',
+                    type: 1,
+                }),
+            });
+            if (!response.ok) return [];
+            const files = await response.json();
+            if (!Array.isArray(files)) return [];
+            const sanitizedFolder = await getSanitizedFilename(folderName);
+            return files
+                .filter(f => IMAGE_EXTS.has(String(f).split('.').pop()?.toLowerCase()))
+                .map(f => `user/images/${encodeURIComponent(sanitizedFolder)}/${encodeURIComponent(f)}`);
+        } catch (err) {
+            console.warn('Failed to load character gallery for split view:', err);
+            return [];
+        }
+    }
+
+    async function refreshSplitPanel() {
+        const panel = $('#split_char_image_panel');
+        const enabled = document.body.classList.contains('split_char_chat');
+        panel.toggleClass('displayNone', !enabled);
+        if (!enabled) return;
+
+        const char = getCurrentChar();
+        const img = $('#split_char_image_img');
+        const picker = $('#split_char_gallery_picker');
+        picker.addClass('displayNone').empty();
+
+        if (!char) {
+            img.attr('src', default_avatar);
+            galleryUrls = [];
+            galleryIndex = -1;
+            return;
+        }
+
+        const savedUrl = getImageMap()[char.avatar];
+        img.attr('src', savedUrl || getAvatarUrl(char));
+        galleryUrls = await loadGalleryUrls(char);
+        galleryIndex = savedUrl ? galleryUrls.indexOf(savedUrl) : -1;
+    }
+
+    function renderGalleryPicker() {
+        const picker = $('#split_char_gallery_picker');
+        picker.empty();
+        if (galleryUrls.length === 0) {
+            picker.append($('<div class="split_char_gallery_empty"></div>').text(t`No gallery images found for this character.`));
+            return;
+        }
+        const currentSrc = $('#split_char_image_img').attr('src');
+        for (let i = 0; i < galleryUrls.length; i++) {
+            const url = galleryUrls[i];
+            const thumb = $('<button type="button" class="split_char_gallery_thumb"></button>')
+                .toggleClass('active', url === currentSrc)
+                .attr('data-idx', i)
+                .append($('<img loading="lazy" alt="">').attr('src', url));
+            picker.append(thumb);
+        }
+    }
+
+    $('#split_char_gallery_toggle').on('click', async function () {
+        const picker = $('#split_char_gallery_picker');
+        const willOpen = picker.hasClass('displayNone');
+        if (willOpen) {
+            const char = getCurrentChar();
+            if (char) {
+                galleryUrls = await loadGalleryUrls(char);
+            }
+            renderGalleryPicker();
+        }
+        picker.toggleClass('displayNone', !willOpen);
+    });
+
+    $('#split_char_gallery_picker').on('click', '.split_char_gallery_thumb', function () {
+        const idx = Number($(this).attr('data-idx'));
+        const char = getCurrentChar();
+        if (!char || Number.isNaN(idx) || !galleryUrls[idx]) return;
+        galleryIndex = idx;
+        const url = galleryUrls[idx];
+        $('#split_char_image_img').attr('src', url);
+        setImageForChar(char.avatar, url);
+        $('#split_char_gallery_picker').addClass('displayNone');
+    });
+
+    $('#split_char_avatar_reset').on('click', function () {
+        const char = getCurrentChar();
+        if (!char) return;
+        galleryIndex = -1;
+        setImageForChar(char.avatar, null);
+        $('#split_char_image_img').attr('src', getAvatarUrl(char));
+        $('#split_char_gallery_picker').addClass('displayNone');
+    });
+
+    async function cycleGallery(step) {
+        const char = getCurrentChar();
+        if (!char) return;
+        if (galleryUrls.length === 0) {
+            galleryUrls = await loadGalleryUrls(char);
+        }
+        if (galleryUrls.length === 0) {
+            toastr.info(t`No gallery images found for this character.`);
+            return;
+        }
+        if (galleryIndex < 0) {
+            galleryIndex = step > 0 ? 0 : galleryUrls.length - 1;
+        } else {
+            galleryIndex = (galleryIndex + step + galleryUrls.length) % galleryUrls.length;
+        }
+        const url = galleryUrls[galleryIndex];
+        $('#split_char_image_img').attr('src', url);
+        setImageForChar(char.avatar, url);
+    }
+
+    $('#split_char_gallery_prev').on('click', () => cycleGallery(-1));
+    $('#split_char_gallery_next').on('click', () => cycleGallery(1));
+
+    eventSource.on(event_types.CHAT_CHANGED, refreshSplitPanel);
+    eventSource.on('split_char_chat_toggled', refreshSplitPanel);
+    refreshSplitPanel();
+}
+
+/**
+ * Renders the list of characters inside the quick characters top-bar drawer.
+ * @param {string} [filter=''] Optional search string to filter characters by name.
+ * @returns {void}
+ */
+function renderQuickCharactersList(filter = '') {
+    const list = $('#quick_characters_list');
+    list.empty();
+
+    const query = filter.trim().toLowerCase();
+    const entries = [];
+    for (let i = 0; i < characters.length; i++) {
+        const character = characters[i];
+        if (!character || !character.name) continue;
+        if (query && !character.name.toLowerCase().includes(query)) continue;
+        entries.push({ id: i, character });
+    }
+
+    entries.sort((a, b) => a.character.name.localeCompare(b.character.name));
+
+    if (entries.length === 0) {
+        const empty = $('<div class="quick_characters_empty"></div>').text(t`No characters found.`);
+        list.append(empty);
+        return;
+    }
+
+    for (const { id, character } of entries) {
+        const avatarUrl = character.avatar && character.avatar !== 'none'
+            ? getThumbnailUrl('avatar', character.avatar)
+            : default_avatar;
+        const isActive = !selected_group && String(this_chid) === String(id);
+        const item = $('<button type="button" class="quick_character_item menu_button"></button>')
+            .toggleClass('active', isActive)
+            .attr('data-chid', id);
+        const avatar = $('<img class="quick_character_avatar" loading="lazy" alt="">').attr('src', avatarUrl);
+        const name = $('<span class="quick_character_name"></span>').text(character.name);
+        item.append(avatar, name);
+        list.append(item);
+    }
+}
+
+/**
  * Event handler to open a navbar drawer when a drawer open button is clicked.
  * Handles click events on .drawer-opener elements.
  * Opens the drawer associated with the clicked button according to the data-target attribute.
@@ -10974,6 +11197,11 @@ export async function doNavbarIconClick() {
         if (targetDrawerID === 'right-nav-panel') {
             favsToHotswap();
             $('#rm_print_characters_block').trigger('scroll');
+        }
+
+        if (targetDrawerID === 'quick-characters-panel') {
+            $('#quick_characters_search').val('');
+            renderQuickCharactersList();
         }
 
         // Set the height of "autoSetHeight" textareas within the drawer to their scroll height
@@ -11147,6 +11375,72 @@ jQuery(async function () {
     $(document).on('click', '.last_mes .swipe_left', async (e, data) => await swipe(e, SWIPE_DIRECTION.LEFT, data));
 
     initCharacterSearch();
+    initSplitCharImagePanel();
+
+    const ENHANCE_SYSTEM_PROMPTS = {
+        descriptive: 'You are a helpful writing assistant. Rewrite the user\'s message or prompt to be more elaborate, descriptive, and interesting while keeping its original language. Preserve the original intent, tone, and perspective. Return only the rewritten text without commentary or surrounding quotes.',
+        vague: 'You are a helpful writing assistant. Rewrite the user\'s message or prompt to be more vague, subtle, and less straightforward—conveying meaning through implication, atmosphere, and evocative sensory details rather than stating things directly—while still being descriptive, concise, and roughly similar in length. Preserve the original perspective and tone. Return only the rewritten text without commentary or surrounding quotes.',
+    };
+
+    let isEnhancingPrompt = false;
+    async function runPromptEnhancer(mode) {
+        if (isEnhancingPrompt) return;
+        const systemPrompt = ENHANCE_SYSTEM_PROMPTS[mode];
+        if (!systemPrompt) return;
+
+        const textarea = $('#send_textarea');
+        const text = String(textarea.val() ?? '').trim();
+        if (!text) {
+            toastr.info(t`Type a message or prompt first to enhance it.`);
+            return;
+        }
+        if (online_status === 'no_connection') {
+            toastr.warning(t`Not connected to API.`);
+            return;
+        }
+
+        const btn = $('#mes_enhance_prompt');
+        isEnhancingPrompt = true;
+        btn.addClass('enhancing');
+        try {
+            const enhanced = await generateRaw({
+                systemPrompt,
+                prompt: text,
+            });
+            if (enhanced && enhanced.trim()) {
+                textarea.val(enhanced.trim()).trigger('input');
+                if (!CSS.supports('field-sizing', 'content')) {
+                    await resetScrollHeight(textarea);
+                }
+                toastr.success(t`Prompt enhanced.`);
+            }
+        } catch (err) {
+            console.error('Prompt enhance failed:', err);
+            toastr.error(t`Failed to enhance prompt.`);
+        } finally {
+            isEnhancingPrompt = false;
+            btn.removeClass('enhancing');
+        }
+    }
+
+    $('#mes_enhance_prompt').on('click', function (e) {
+        e.stopPropagation();
+        if (isEnhancingPrompt) return;
+        $('#mes_enhance_menu').toggleClass('displayNone');
+    });
+
+    $('#mes_enhance_menu').on('click', '.mes_enhance_option', async function (e) {
+        e.stopPropagation();
+        const mode = String($(this).attr('data-mode') || '');
+        $('#mes_enhance_menu').addClass('displayNone');
+        await runPromptEnhancer(mode);
+    });
+
+    $(document).on('click', function (e) {
+        if (!$(e.target).closest('#mes_enhance_wrapper').length) {
+            $('#mes_enhance_menu').addClass('displayNone');
+        }
+    });
 
     $('#mes_impersonate').on('click', function () {
         $('#option_impersonate').trigger('click');
@@ -12148,6 +12442,18 @@ jQuery(async function () {
     $(document).on('click', '.drawer-opener', doDrawerOpenClick);
 
     $('.drawer-toggle').on('click', doNavbarIconClick);
+
+    $('#quick_characters_search').on('input', function () {
+        renderQuickCharactersList(String($(this).val() ?? ''));
+    });
+
+    $('#quick_characters_list').on('click', '.quick_character_item', async function () {
+        const id = Number($(this).attr('data-chid'));
+        if (Number.isNaN(id)) return;
+        $('#quickCharactersDrawerIcon').removeClass('openIcon').addClass('closedIcon');
+        $('#quick-characters-panel').removeClass('openDrawer').addClass('closedDrawer');
+        await selectCharacterById(id, { switchMenu: false });
+    });
 
     $('html').on('touchstart mousedown', async function (e) {
         const clickTarget = $(e.target);

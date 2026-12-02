@@ -717,8 +717,25 @@ export async function init() {
         const profileId = extension_settings.connectionManager.selectedProfile;
         const profileSpecificButtons = ['update_connection_profile', 'reload_connection_profile', 'delete_connection_profile'];
         profileSpecificButtons.forEach(id => document.getElementById(id).classList.toggle('disabled', !profileId));
+
+        const noteContainer = document.getElementById('connection_profile_note_container');
+        const noteInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('connection_profile_note'));
+        const profile = extension_settings.connectionManager.profiles.find(p => p.id === profileId);
+        if (noteContainer && noteInput) {
+            noteContainer.classList.toggle('hidden', !profile);
+            noteInput.value = profile?.note ?? '';
+        }
     }
     toggleProfileSpecificButtons();
+
+    const noteInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('connection_profile_note'));
+    noteInput?.addEventListener('input', () => {
+        const selectedProfile = extension_settings.connectionManager.selectedProfile;
+        const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
+        if (!profile) return;
+        profile.note = noteInput.value;
+        saveSettingsDebounced();
+    });
 
     profiles.addEventListener('change', async function () {
         const selectedProfile = profiles.selectedOptions[0];
@@ -776,6 +793,7 @@ export async function init() {
         extension_settings.connectionManager.selectedProfile = profile.id;
         saveSettingsDebounced();
         renderConnectionProfiles(profiles);
+        toggleProfileSpecificButtons();
         await renderDetailsContent(detailsContent);
         await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
@@ -802,6 +820,7 @@ export async function init() {
     deleteButton.addEventListener('click', async () => {
         await deleteConnectionProfile();
         renderConnectionProfiles(profiles);
+        toggleProfileSpecificButtons();
         await renderDetailsContent(detailsContent);
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
     });
