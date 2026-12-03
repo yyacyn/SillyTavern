@@ -4,12 +4,10 @@
 
 <div align="center">
 
-English | [German](readme-de_de.md) | [中文](readme-zh_cn.md) | [繁體中文](readme-zh_tw.md) | [日本語](readme-ja_jp.md) | [Русский](readme-ru_ru.md) | [한국어](readme-ko_kr.md)
+# SillyTavern (yyacyn Fork)
 
-[![GitHub Stars](https://img.shields.io/github/stars/SillyTavern/SillyTavern.svg)](https://github.com/SillyTavern/SillyTavern/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/SillyTavern/SillyTavern.svg)](https://github.com/SillyTavern/SillyTavern/forks)
-[![GitHub Issues](https://img.shields.io/github/issues/SillyTavern/SillyTavern.svg)](https://github.com/SillyTavern/SillyTavern/issues)
-[![GitHub Pull Requests](https://img.shields.io/github/issues-pr/SillyTavern/SillyTavern.svg)](https://github.com/SillyTavern/SillyTavern/pulls)
+[![Forked From](https://img.shields.io/badge/Forked%20From-SillyTavern%2FSillyTavern-blue?style=for-the-badge)](https://github.com/SillyTavern/SillyTavern)
+[![Repo](https://img.shields.io/badge/GitHub-yyacyn%2FSillyTavern-181717?style=for-the-badge&logo=github)](https://github.com/yyacyn/SillyTavern)
 
 </div>
 
@@ -25,71 +23,59 @@ SillyTavern (or ST for short) is a locally installed user interface that allows 
 
 Beginning in February 2023 as a fork of TavernAI 1.2.8, SillyTavern now has over 300 contributors and 3 years of independent development under its belt, and continues to serve as a leading software for savvy AI hobbyists.
 
-## Our Vision
+---
 
-1. We aim to empower users with as much utility and control over their LLM prompts as possible. The steep learning curve is part of the fun!
-2. We do not provide any online or hosted services, nor programmatically track any user data.
-3. SillyTavern is a passion project brought to you by a dedicated community of LLM enthusiasts, and will always be free and open sourced.
+## Custom Features in This Fork
 
-## Do I need a powerful PC to run SillyTavern?
+- **Welcome Page Top-Bar Navigation** (`#welcomePageNavIcon`): Home button in the top navigation bar (`#top-settings-holder`) to close the active chat and jump back to the Welcome screen.
+- **Quick Characters Drawer** (`#quick-characters-button`): Searchable top-bar character switcher for jumping between characters without opening the full right-hand drawer.
+- **Split-Character Chat View**: Toggleable side panel next to the chat displaying the character's avatar/gallery with navigation and reset controls.
+- **Prompt Enhancement UI**: Quick-rewrite menu in the chat input bar (`More Descriptive` and `Vague & Descriptive`) powered by `generateRaw()`.
+- **Connection Profile Support for Summarize (`memory`)**:
+  - Added **Connection Profile** as a summarization source (`ConnectionManagerRequestService`) so summaries can run on a separate API/model instead of the main chat API.
+  - Added context-budget fallback when `maxContext - maxTokens <= 0`, `includeLastMessage` support for manual **Summarize now**, and a warning when reasoning models exhaust `max_tokens` before producing `content`.
+- **Connection Profile Notes**: Per-profile notes saved inside Connection Manager settings.
+- **Generation Type Mapping**: Maps `normal` and `quiet` generation triggers to `swipe` for `GENERATION_STARTED`, `GENERATION_AFTER_COMMANDS`, World Info triggers, and Prompt Manager.
 
-The hardware requirements are minimal: it will run on anything that can run NodeJS 20 or higher. If you intend to do LLM inference on your local machine, we recommend a 3000-series NVIDIA graphics card with at least 6GB of VRAM, but actual requirements may vary depending on the model and backend you choose to use.
+---
 
-## Questions or suggestions?
+## Running Locally
 
-### Discord server
+Requires **Node.js 20+**.
 
-| [![][discord-shield-badge]][discord-link] | [Join our Discord community!](https://discord.gg/sillytavern) Get support, share favorite characters and prompts. |
-| :---------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+```bash
+git clone https://github.com/yyacyn/SillyTavern.git
+cd SillyTavern
+```
 
-Or get in touch with the developers directly:
+Run [Start.bat](../Start.bat) (it automatically installs dependencies and starts the server).
 
-* Discord: cohee, rossascends, wolfsblvt
-* Reddit: [/u/RossAscends](https://www.reddit.com/user/RossAscends/), [/u/sillylossy](https://www.reddit.com/user/sillylossy/), [u/Wolfsblvt](https://www.reddit.com/user/Wolfsblvt/)
-* [Post a GitHub issue](https://github.com/SillyTavern/SillyTavern/issues)
+### Syncing with Upstream SillyTavern
 
-### I like your project! How do I contribute?
+```bash
+git fetch upstream
+git merge upstream/release
+```
 
-1. Send pull requests. Learn how to contribute: [CONTRIBUTING.md](../CONTRIBUTING.md)
-2. Send feature suggestions and issue reports using the provided templates.
-3. Read this entire readme file and check the documentation website first, to avoid sending duplicate issues.
+---
 
-## Screenshots
+## Data & Privacy
 
-<img width="500" alt="image" src="https://github.com/user-attachments/assets/9b5f32f0-c3b3-4102-b3f5-0e9213c0f50f">
-<img width="500" alt="image" src="https://github.com/user-attachments/assets/913fdbaa-7d33-42f1-ae2c-89dca41c53d1">
+All user data (characters, chats, presets, `settings.json`, `secrets.json`, World Info, themes, and extensions) lives in `data/` and is excluded from Git via [.gitignore](../.gitignore).
 
-## Installation
+---
 
-For detailed installation instructions, please visit our documentation:
+## Upstream & License
 
-* **[Windows Installation Guide](https://docs.sillytavern.app/installation/windows/)**
-* **[MacOS/Linux Installation Guide](https://docs.sillytavern.app/installation/linuxmacos/)**
-* **[Android (Termux) Installation Guide](https://docs.sillytavern.app/installation/android-(termux)/)**
-* **[Docker Installation Guide](https://docs.sillytavern.app/installation/docker/)**
-
-## License and credits
+Built on [SillyTavern](https://github.com/SillyTavern/SillyTavern) ([Documentation](https://docs.sillytavern.app/)).
 
 **This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU Affero General Public License for more details.**
 
-* [TavernAI](https://github.com/TavernAI/TavernAI-v1) 1.2.8 by Humi: MIT License
-* Portions of CncAnon's TavernAITurbo mod used with permission
-* Visual Novel Mode inspired by the work of PepperTaco (<https://github.com/peppertaco/Tavern/>)
-* Noto Sans font by Google (OFL license)
-* Lexer/Parser by Chevrotain (Apache-2.0 license) <https://github.com/chevrotain/chevrotain>
-* Icon theme by Font Awesome <https://fontawesome.com> (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License)
-* Default content by @OtisAlejandro (Seraphina character and lorebook) and @kallmeflocc (10K Discord Users Celebratory Background)
-* Docker guide by [@mrguymiah](https://github.com/mrguymiah) and [@Bronya-Rand](https://github.com/Bronya-Rand)
-* kokoro-js library by [@hexgrad](https://github.com/hexgrad) (Apache-2.0 License)
-
-## Top Contributors
-
-[![Contributors](https://contrib.rocks/image?repo=SillyTavern/SillyTavern)](https://github.com/SillyTavern/SillyTavern/graphs/contributors)
+- Upstream project & contributors: [SillyTavern/SillyTavern](https://github.com/SillyTavern/SillyTavern)
+- License: [LICENSE](../LICENSE) (AGPL-3.0)
 
 <!-- LINK GROUP -->
 [cover]: https://github.com/user-attachments/assets/01a6ae9a-16aa-45f2-8bff-32b5dc587e44
-[discord-link]: https://discord.gg/sillytavern
-[discord-shield-badge]: https://img.shields.io/discord/1100685673633153084?color=5865F2&label=discord&labelColor=black&logo=discord&logoColor=white&style=for-the-badge
