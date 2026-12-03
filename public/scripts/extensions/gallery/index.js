@@ -6,6 +6,7 @@ import {
     event_types,
     animation_duration,
     animation_easing,
+    setCharacterAvatarFromGallery,
 } from '../../../script.js';
 import { groups, selected_group } from '../../group-chats.js';
 import { loadFileToDocument, delay, getBase64Async, getSanitizedFilename, saveBase64AsFile, getFileExtension, getVideoThumbnail, clamp } from '../../utils.js';
@@ -245,6 +246,58 @@ async function initGallery(items, url) {
         fnThumbnailInit: function (/** @type {JQuery<HTMLElement>} */ $thumbnail, /** @type {{src: string}} */ item) {
             if (!item?.src) return;
             $thumbnail.attr('title', String(item.src).split('/').pop());
+
+            if (selected_group || this_chid === undefined || !characters[this_chid]) return;
+            const ext = String(item.src).split('?')[0].split('.').pop()?.toLowerCase() ?? '';
+            if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return;
+
+            const $menuBtn = $('<button type="button" title="Options" style="position:absolute;top:4px;right:4px;z-index:5;width:24px;height:24px;padding:0;border:none;border-radius:4px;background:rgba(0,0,0,0.65);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-ellipsis-vertical"></i></button>');
+            const $dropdown = $('<div class="displayNone" style="position:absolute;top:30px;right:4px;z-index:6;display:flex;flex-direction:column;gap:4px;background:var(--SmartThemeBlurTintColor, #1e1e1e);border:1px solid var(--SmartThemeBorderColor);border-radius:6px;padding:4px;box-shadow:0 4px 12px rgba(0,0,0,0.5);white-space:nowrap;"></div>');
+            const $setAvatarBtn = $('<button type="button" class="menu_button" style="margin:0;padding:4px 8px;font-size:12px;width:100%;justify-content:flex-start;"><i class="fa-solid fa-id-badge"></i> <span>Set as Avatar</span></button>');
+            const $deleteBtn = $('<button type="button" class="menu_button red_button" style="margin:0;padding:4px 8px;font-size:12px;width:100%;justify-content:flex-start;"><i class="fa-solid fa-trash"></i> <span>Delete Image</span></button>');
+            $dropdown.append($setAvatarBtn, $deleteBtn);
+
+            $menuBtn.on('click mousedown touchstart', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.type === 'click') {
+                    $dropdown.toggleClass('displayNone');
+                }
+            });
+
+            $setAvatarBtn.on('click mousedown touchstart', async function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.type !== 'click') return;
+
+                $dropdown.addClass('displayNone');
+                const char = characters[this_chid];
+                if (!char) return;
+                try {
+                    const updated = await setCharacterAvatarFromGallery(char, item.src);
+                    if (updated) {
+                        toastr.success(t`Character avatar updated!`);
+                    }
+                } catch (err) {
+                    console.error('Failed to set character avatar from gallery:', err);
+                    toastr.error(t`Failed to update character avatar.`);
+                }
+            });
+
+            $deleteBtn.on('click mousedown touchstart', async function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.type !== 'click') return;
+
+                $dropdown.addClass('displayNone');
+                const confirmed = await Popup.show.confirm(t`Are you sure you want to delete this image?`, item.src);
+                if (!confirmed) return;
+
+                await deleteGalleryItem(item.src);
+                await showCharGallery(deleteModeActive);
+            });
+
+            $thumbnail.append($menuBtn, $dropdown);
         },
     });
 

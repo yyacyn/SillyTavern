@@ -650,6 +650,181 @@ router.post('/generate-image', async (request, response) => {
     }
 });
 
+router.post('/custom/generate-image', async (request, response) => {
+    try {
+        const key = readSecret(request.user.directories, SECRET_KEYS.SD_CUSTOM);
+        const { base_url, ...payload } = request.body || {};
+
+        if (!base_url || typeof base_url !== 'string') {
+            return response.status(400).send('Missing OpenAI-compatible base_url');
+        }
+
+        const trimmedUrl = base_url.trim().replace(/\/+$/, '');
+        const isChatCompletions = trimmedUrl.endsWith('/chat/completions');
+        const endpointUrl = (isChatCompletions || trimmedUrl.endsWith('/images/generations'))
+            ? trimmedUrl
+            : `${trimmedUrl}/images/generations`;
+
+        const headers = {
+            'Content-Type': 'application/json',
+        };
+        if (key) {
+            headers.Authorization = `Bearer ${key}`;
+        }
+
+        const requestBody = isChatCompletions
+            ? {
+                model: payload.model,
+                messages: [{ role: 'user', content: payload.prompt }],
+                stream: false,
+            }
+            : payload;
+
+        const result = await fetch(endpointUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(requestBody),
+        });
+
+        if (!result.ok) {
+            const text = await result.text();
+            console.warn('Custom OpenAI-compatible image request failed', result.statusText, text);
+            return response.status(result.status).send(text);
+        }
+
+        const data = await result.json();
+
+        const extractImageCandidate = (resData) => {
+            const firstItem = resData?.data?.[0];
+            if (firstItem?.b64_json) return firstItem.b64_json;
+            if (firstItem?.url) return firstItem.url;
+            if (firstItem?.image_url) return typeof firstItem.image_url === 'string' ? firstItem.image_url : firstItem.image_url?.url;
+            if (typeof resData?.url === 'string') return resData.url;
+            if (typeof resData?.image === 'string') return resData.image;
+            if (Array.isArray(resData?.images) && resData.images[0]) {
+                const img = resData.images[0];
+                return typeof img === 'string' ? img : (img.b64_json || img.url || img.image_url?.url || img.image_url);
+            }
+
+            const msg = resData?.choices?.[0]?.message;
+            if (msg) {
+                if (Array.isArray(msg.images) && msg.images[0]) {
+                    const img = msg.images[0];
+                    return typeof img === 'string' ? img : (img.image_url?.url || img.url || img.b64_json);
+                }
+                if (Array.isArray(msg.content)) {
+                    for (const part of msg.content) {
+                        if (part?.type === 'image_url' && part?.image_url?.url) return part.image_url.url;
+                        if (part?.inline_data?.data) return part.inline_data.data;
+                    }
+                }
+                if (typeof msg.content === 'string') {
+                    const dataUrlMatch = msg.content.match(/data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+/);
+                    if (dataUrlMatch) return dataUrlMatch[0];
+                    const mdImgMatch = msg.content.match(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/);
+                    if (mdImgMatch) return mdImgMatch[1];
+                    const rawUrlMatch = msg.content.match(/https?:\/\/\S+/);
+                    if (rawUrlMatch) return rawUrlMatch[0];
+                }
+            }
+            return null;
+        };
+
+        let candidate = extractImageCandidate(data);
+
+        // Support async image generation jobs (e.g. returns { id, status } and requires polling GET /images/generations/:id)
+        if (!candidate && !isChatCompletions) {
+            const jobId = data?.id || data?.job_id || data?.task_id;
+            if (jobId && typeof jobId === 'string') {
+                const pollUrl = `${endpointUrl}/${encodeURIComponent(jobId)}`;
+                const maxAttempts = 60;
+                const pollIntervalMs = 2000;
+
+                for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
+                    const pollRes = await fetch(pollUrl, {
+                        method: 'GET',
+                        headers: key ? { Authorization: `Bearer ${key}` } : {},
+                    });
+
+                    if (!pollRes.ok) {
+                        const errText = await pollRes.text();
+                        console.warn('Custom image job poll failed:', pollRes.status, errText);
+                        return response.status(pollRes.status).send(errText);
+                    }
+
+                    const pollData = await pollRes.json();
+                    const status = String(pollData?.status || pollData?.state || '').toLowerCase();
+
+                    candidate = extractImageCandidate(pollData);
+                    if (candidate) {
+                        break;
+                    }
+
+                    if (['failed', 'error', 'cancelled', 'canceled'].includes(status) || pollData?.error) {
+                        const errMsg = pollData?.error?.message || pollData?.error || `Image generation job ${status || 'failed'}`;
+                        return response.status(500).send(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+                    }
+                }
+            }
+        }
+
+        if (!candidate) {
+            console.warn('Custom OpenAI-compatible image response had no recognizable image:', JSON.stringify(data).slice(0, 500));
+            return response.status(502).send('Endpoint did not return recognizable image data.');
+        }
+
+        let b64 = null;
+        if (/^https?:\/\//i.test(candidate)) {
+            const imgRes = await fetch(candidate);
+            if (!imgRes.ok) {
+                return response.status(500).send(`Failed to download generated image from URL: ${imgRes.statusText}`);
+            }
+            const arrayBuffer = await imgRes.arrayBuffer();
+            b64 = Buffer.from(arrayBuffer).toString('base64');
+        } else {
+            b64 = candidate.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+        }
+
+        return response.json({ data: [{ b64_json: b64 }] });
+    } catch (error) {
+        console.error(error);
+        response.status(500).send('Internal server error');
+    }
+});
+
+router.post('/custom/image-models', async (request, response) => {
+    try {
+        const key = readSecret(request.user.directories, SECRET_KEYS.SD_CUSTOM);
+        const { base_url } = request.body || {};
+
+        if (!base_url || typeof base_url !== 'string') {
+            return response.json({ data: [] });
+        }
+
+        const base = base_url.trim().replace(/\/+$/, '').replace(/\/(images\/generations|chat\/completions)$/, '');
+        const headers = {};
+        if (key) {
+            headers.Authorization = `Bearer ${key}`;
+        }
+
+        const result = await fetch(`${base}/models`, {
+            method: 'GET',
+            headers,
+        });
+
+        if (!result.ok) {
+            return response.json({ data: [] });
+        }
+
+        const data = await result.json();
+        return response.json(data);
+    } catch (error) {
+        console.warn('Failed to fetch custom OpenAI-compatible models:', error);
+        return response.json({ data: [] });
+    }
+});
+
 router.post('/generate-video', async (request, response) => {
     try {
         const controller = new AbortController();

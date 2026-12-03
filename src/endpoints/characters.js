@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { promises as fsPromises } from 'node:fs';
 import { Buffer } from 'node:buffer';
 
@@ -1684,5 +1685,89 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
     } catch (err) {
         console.error('Character export failed', err);
         response.sendStatus(500);
+    }
+});
+
+router.post('/set-avatar-from-gallery', validateAvatarUrlMiddleware, async function (request, response) {
+    try {
+        const avatarUrl = sanitize(String(request.body?.avatar_url ?? ''));
+        const imageUrl = String(request.body?.image_url ?? '').trim();
+        if (!avatarUrl || !imageUrl) {
+            return response.status(400).send('Missing avatar_url or image_url');
+        }
+
+        const relPath = decodeURIComponent(imageUrl).replace(/^\/+/, '').replace(/^user\//i, '');
+        const userDir = path.resolve(request.user.directories.user);
+        const resolvedImagePath = path.resolve(userDir, relPath);
+
+        if (!resolvedImagePath.startsWith(userDir + path.sep) || !fs.existsSync(resolvedImagePath)) {
+            return response.status(404).send('Gallery image not found');
+        }
+
+        const charPath = path.join(request.user.directories.characters, avatarUrl);
+        if (!fs.existsSync(charPath)) {
+            return response.status(404).send('Character not found');
+        }
+
+        const existingData = await readCharacterData(charPath);
+        if (!existingData) {
+            return response.status(500).send('Failed to read existing character data');
+        }
+
+        // Preserve the current avatar in the character's gallery before replacing it
+        const rawFolder = String(request.body?.gallery_folder ?? '').trim();
+        const sanitizedFolder = sanitize(rawFolder) || sanitize(avatarUrl.replace(/\.png$/i, ''));
+        if (sanitizedFolder && request.user.directories.userImages) {
+            const galleryDir = path.join(request.user.directories.userImages, sanitizedFolder);
+            await fsPromises.mkdir(galleryDir, { recursive: true });
+            const currentAvatarBytes = await fsPromises.readFile(charPath);
+            const hash = crypto.createHash('sha256').update(currentAvatarBytes).digest('hex').slice(0, 12);
+            const backupPath = path.join(galleryDir, `avatar_${hash}.png`);
+            if (!fs.existsSync(backupPath)) {
+                await fsPromises.writeFile(backupPath, currentAvatarBytes);
+            }
+        }
+
+        const targetFile = avatarUrl.replace(/\.png$/i, '');
+        invalidateThumbnail(request.user.directories, 'avatar', avatarUrl);
+        const success = await writeCharacterData(resolvedImagePath, existingData, targetFile, request);
+        if (!success) {
+            return response.status(500).send('Failed to update character avatar');
+        }
+
+        const chatAvatarDataUrl = String(request.body?.chat_avatar ?? '');
+        const b64Match = chatAvatarDataUrl.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
+        if (b64Match) {
+            const chatAvatarDir = path.join(request.user.directories.thumbnails, 'chat_avatar');
+            await fsPromises.mkdir(chatAvatarDir, { recursive: true });
+            const chatAvatarPath = path.join(chatAvatarDir, avatarUrl);
+            await fsPromises.writeFile(chatAvatarPath, Buffer.from(b64Match[1], 'base64'));
+        }
+
+        cacheBuster.bust(request, response);
+        return response.sendStatus(200);
+    } catch (err) {
+        console.error('Failed to set character avatar from gallery:', err);
+        return response.sendStatus(500);
+    }
+});
+
+router.get('/chat-avatar', function (request, response) {
+    try {
+        const file = sanitize(String(request.query?.file ?? ''));
+        if (!file) {
+            return response.sendStatus(400);
+        }
+
+        const chatAvatarPath = path.join(request.user.directories.thumbnails, 'chat_avatar', file);
+        if (fs.existsSync(chatAvatarPath)) {
+            response.setHeader('Cache-Control', 'no-cache');
+            return response.sendFile(path.resolve(chatAvatarPath));
+        }
+
+        return response.redirect(`/thumbnail?type=avatar&file=${encodeURIComponent(file)}`);
+    } catch (err) {
+        console.error('Failed to serve chat avatar:', err);
+        return response.sendStatus(500);
     }
 });

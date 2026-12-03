@@ -2626,7 +2626,7 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         } else if (this_chid === undefined) {
             avatarImg = system_avatar;
         } else if (characters[this_chid] && characters[this_chid].avatar !== 'none') {
-            avatarImg = getThumbnailUrl('avatar', characters[this_chid].avatar);
+            avatarImg = getChatAvatarUrl(characters[this_chid].avatar);
         } else {
             avatarImg = default_avatar;
         }
@@ -10940,12 +10940,130 @@ export async function newAssistantChat({ temporary = false } = {}) {
 }
 
 /**
+ * Loads gallery image URLs for a character from `user/images/<folder>`.
+ * @param {object} char Character object
+ * @returns {Promise<string[]>}
+ */
+async function loadCharacterGalleryUrls(char) {
+    if (!char) return [];
+    const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']);
+    const folderName = extension_settings?.gallery?.folders?.[char.avatar] ?? char.name;
+    if (!folderName) return [];
+    try {
+        const response = await fetch('/api/images/list', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({
+                folder: folderName,
+                sortField: 'date',
+                sortOrder: 'desc',
+                type: 1,
+            }),
+        });
+        if (!response.ok) return [];
+        const files = await response.json();
+        if (!Array.isArray(files)) return [];
+        const sanitizedFolder = await getSanitizedFilename(folderName);
+        return files
+            .filter(f => IMAGE_EXTS.has(String(f).split('.').pop()?.toLowerCase()))
+            .map(f => `user/images/${encodeURIComponent(sanitizedFolder)}/${encodeURIComponent(f)}`);
+    } catch (err) {
+        console.warn('Failed to load character gallery:', err);
+        return [];
+    }
+}
+
+const chatAvatarVersionMap = new Map();
+
+function getChatAvatarUrl(avatarKey) {
+    if (!avatarKey || avatarKey === 'none') return default_avatar;
+    const v = chatAvatarVersionMap.get(avatarKey);
+    return `/api/characters/chat-avatar?file=${encodeURIComponent(avatarKey)}${v ? `&v=${v}` : ''}`;
+}
+
+/**
+ * Sets a character's avatar from a gallery image URL with 1:1 chat crop/zoom confirmation,
+ * keeping the character card image uncropped for Character Management & Split View,
+ * and backing up the previous avatar into the gallery.
+ * @param {object} char Character object
+ * @param {string} imageUrl Gallery image URL (`user/images/...`)
+ * @returns {Promise<boolean>} True if updated, false if cancelled
+ */
+export async function setCharacterAvatarFromGallery(char, imageUrl) {
+    const cleanUrl = imageUrl.split('?')[0];
+    const imgResponse = await fetch(cleanUrl);
+    if (!imgResponse.ok) {
+        throw new Error('Failed to load gallery image for cropping');
+    }
+    const fileData = await getBase64Async(await imgResponse.blob());
+    const dlg = new Popup(t`Crop and zoom avatar for chat`, POPUP_TYPE.CROP, '', { cropImage: fileData, cropAspect: 1 });
+    const croppedImage = await dlg.show();
+    if (!croppedImage || !String(croppedImage).startsWith('data:image/')) {
+        return false;
+    }
+
+    // Downscale the 1:1 chat avatar crop to 256x256 JPEG so it stays lightweight in accountStorage
+    const chatAvatarDataUrl = await new Promise((resolve) => {
+        const tmpImg = new Image();
+        tmpImg.onload = () => {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                resolve(String(croppedImage));
+                return;
+            }
+            ctx.drawImage(tmpImg, 0, 0, size, size);
+            resolve(canvas.toDataURL('image/jpeg', 0.92));
+        };
+        tmpImg.onerror = () => resolve(String(croppedImage));
+        tmpImg.src = String(croppedImage);
+    });
+
+    const folderName = extension_settings?.gallery?.folders?.[char.avatar] ?? char.name;
+    const response = await fetch('/api/characters/set-avatar-from-gallery', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({
+            avatar_url: char.avatar,
+            image_url: cleanUrl,
+            gallery_folder: folderName,
+            chat_avatar: chatAvatarDataUrl,
+        }),
+    });
+
+    if (!response.ok) {
+        throw new Error(await response.text() || 'Failed to update avatar');
+    }
+
+    const version = Date.now();
+    chatAvatarVersionMap.set(char.avatar, version);
+    await getOneCharacter(char.avatar);
+    await eventSource.emit(event_types.CHARACTER_EDITED, { detail: { id: this_chid, character: characters[this_chid] } });
+    const bustedUrl = `/characters/${encodeURIComponent(char.avatar)}?v=${version}`;
+    const chatAvatarUrl = getChatAvatarUrl(char.avatar);
+    $('#avatar_load_preview').attr('src', bustedUrl);
+    $('#split_char_image_img').attr('src', bustedUrl);
+    $('#chat .mes[is_user="false"][is_system="false"] .avatar').each(function () {
+        const $avatar = $(this);
+        let $img = $avatar.find('img');
+        if (!$img.length) {
+            $img = $('<img>');
+            $avatar.empty().append($img);
+        }
+        $img.show().attr('src', chatAvatarUrl);
+    });
+    return true;
+}
+
+/**
  * Initializes the split-view character image panel on the left side of the chat.
  * @returns {void}
  */
 function initSplitCharImagePanel() {
     const STORAGE_KEY = 'split_char_image_map';
-    const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']);
     let galleryUrls = [];
     let galleryIndex = -1;
 
@@ -10982,31 +11100,7 @@ function initSplitCharImagePanel() {
     }
 
     async function loadGalleryUrls(char) {
-        if (!char) return [];
-        const folderName = extension_settings?.gallery?.folders?.[char.avatar] ?? char.name;
-        if (!folderName) return [];
-        try {
-            const response = await fetch('/api/images/list', {
-                method: 'POST',
-                headers: getRequestHeaders(),
-                body: JSON.stringify({
-                    folder: folderName,
-                    sortField: 'date',
-                    sortOrder: 'desc',
-                    type: 1,
-                }),
-            });
-            if (!response.ok) return [];
-            const files = await response.json();
-            if (!Array.isArray(files)) return [];
-            const sanitizedFolder = await getSanitizedFilename(folderName);
-            return files
-                .filter(f => IMAGE_EXTS.has(String(f).split('.').pop()?.toLowerCase()))
-                .map(f => `user/images/${encodeURIComponent(sanitizedFolder)}/${encodeURIComponent(f)}`);
-        } catch (err) {
-            console.warn('Failed to load character gallery for split view:', err);
-            return [];
-        }
+        return await loadCharacterGalleryUrls(char);
     }
 
     async function refreshSplitPanel() {
@@ -11082,6 +11176,34 @@ function initSplitCharImagePanel() {
         setImageForChar(char.avatar, null);
         $('#split_char_image_img').attr('src', getAvatarUrl(char));
         $('#split_char_gallery_picker').addClass('displayNone');
+    });
+
+    $('#split_char_set_avatar').on('click', async function () {
+        const char = getCurrentChar();
+        if (!char) return;
+
+        const currentSrc = String($('#split_char_image_img').attr('src') ?? '');
+        if (!currentSrc || !currentSrc.startsWith('user/images/')) {
+            toastr.info(t`Select a gallery image first.`);
+            return;
+        }
+
+        const btn = $(this);
+        btn.prop('disabled', true);
+        try {
+            const updated = await setCharacterAvatarFromGallery(char, currentSrc);
+            if (!updated) return;
+            galleryIndex = -1;
+            setImageForChar(char.avatar, null);
+            galleryUrls = await loadGalleryUrls(char);
+            $('#split_char_gallery_picker').addClass('displayNone');
+            toastr.success(t`Character avatar updated!`);
+        } catch (err) {
+            console.error('Failed to set character avatar from gallery:', err);
+            toastr.error(t`Failed to update character avatar.`);
+        } finally {
+            btn.prop('disabled', false);
+        }
     });
 
     async function cycleGallery(step) {
@@ -12421,6 +12543,50 @@ jQuery(async function () {
 
     $('#dupe_button').on('click', async function () {
         await duplicateCharacter();
+    });
+
+    $('#avatar_from_gallery_button').on('click', async function () {
+        if (this_chid === undefined || !characters[this_chid]) {
+            toastr.info(t`Select a character first.`);
+            return;
+        }
+        const char = characters[this_chid];
+        const urls = await loadCharacterGalleryUrls(char);
+        if (urls.length === 0) {
+            toastr.info(t`No gallery images found for this character.`);
+            return;
+        }
+
+        const container = $('<div class="flex-container flexFlowColumn gap10px" style="width:100%;"></div>');
+        container.append($('<h3></h3>').text(t`Choose Avatar from Gallery`));
+        const grid = $('<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;width:100%;max-height:72vh;overflow-y:auto;"></div>');
+        container.append(grid);
+
+        const popup = new Popup(container, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true });
+
+        for (const url of urls) {
+            const btn = $('<button type="button" style="height:180px;width:auto;padding:0;border:2px solid var(--SmartThemeBorderColor);border-radius:6px;overflow:hidden;cursor:pointer;background:transparent;flex:0 0 auto;"></button>')
+                .append($('<img loading="lazy" alt="" style="height:100%;width:auto;object-fit:contain;display:block;">').attr('src', url));
+            btn.on('click', async () => {
+                btn.prop('disabled', true);
+                try {
+                    const updated = await setCharacterAvatarFromGallery(char, url);
+                    if (updated) {
+                        popup.completeAffirmative();
+                        toastr.success(t`Character avatar updated!`);
+                    } else {
+                        btn.prop('disabled', false);
+                    }
+                } catch (err) {
+                    console.error('Failed to set character avatar from gallery:', err);
+                    toastr.error(t`Failed to update character avatar.`);
+                    btn.prop('disabled', false);
+                }
+            });
+            grid.append(btn);
+        }
+
+        await popup.show();
     });
 
     $(document).on('click', '.mes_stop', function () {

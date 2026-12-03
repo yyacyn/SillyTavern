@@ -6635,11 +6635,11 @@ body:not(.movingUI) .drawer-content.maximized {
     left: 10px;
     right: 10px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-    gap: 6px;
-    max-height: 180px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    max-height: 460px;
     overflow-y: auto;
-    padding: 6px;
+    padding: 8px;
     border-radius: 8px;
     border: 1px solid var(--SmartThemeBorderColor);
     background-color: var(--black70a);
@@ -6659,7 +6659,7 @@ body:not(.movingUI) .drawer-content.maximized {
     overflow: hidden;
     cursor: pointer;
     background: transparent;
-    aspect-ratio: 1 / 1;
+    aspect-ratio: 3 / 4;
 }
 
 .split_char_gallery_thumb.active,

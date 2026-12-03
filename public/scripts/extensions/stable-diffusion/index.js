@@ -78,6 +78,7 @@ const sources = {
     novel: 'novel',
     vlad: 'vlad',
     openai: 'openai',
+    custom: 'custom',
     aimlapi: 'aimlapi',
     comfy: 'comfy',
     togetherai: 'togetherai',
@@ -277,6 +278,7 @@ const defaultSettings = {
     refine_mode: false,
     interactive_mode: false,
     multimodal_captioning: false,
+    avatar_vision_prompt: false,
     snap: false,
     free_extend: false,
     function_tool: false,
@@ -296,6 +298,8 @@ const defaultSettings = {
 
     drawthings_url: 'http://localhost:7860',
     drawthings_auth: '',
+    custom_url: '',
+    custom_model_id: '',
 
     hr_upscaler: 'Latent',
     hr_scale: 1.0,
@@ -527,6 +531,7 @@ async function loadSettings() {
     $('#sd_adetailer_face').prop('checked', extension_settings.sd.adetailer_face);
     $('#sd_refine_mode').prop('checked', extension_settings.sd.refine_mode);
     $('#sd_multimodal_captioning').prop('checked', extension_settings.sd.multimodal_captioning);
+    $('#sd_avatar_vision_prompt').prop('checked', extension_settings.sd.avatar_vision_prompt);
     $('#sd_auto_url').val(extension_settings.sd.auto_url);
     $('#sd_auto_auth').val(extension_settings.sd.auto_auth);
     $('#sd_sdcpp_url').val(extension_settings.sd.sdcpp_url);
@@ -555,6 +560,8 @@ async function loadSettings() {
     $('#sd_tool_visible').prop('checked', extension_settings.sd.tool_visible);
     $('#sd_stability_style_preset').val(extension_settings.sd.stability_style_preset);
     $('#sd_huggingface_model_id').val(extension_settings.sd.huggingface_model_id);
+    $('#sd_custom_url').val(extension_settings.sd.custom_url);
+    $('#sd_custom_model_id').val(extension_settings.sd.custom_model_id);
     $('#sd_function_tool').prop('checked', extension_settings.sd.function_tool);
     $('#sd_bfl_upsampling').prop('checked', extension_settings.sd.bfl_upsampling);
     $('#sd_google_api').val(extension_settings.sd.google_api);
@@ -1317,6 +1324,16 @@ function onHFModelInput() {
     saveSettingsDebounced();
 }
 
+function onCustomUrlInput() {
+    extension_settings.sd.custom_url = String($('#sd_custom_url').val() ?? '').trim();
+    saveSettingsDebounced();
+}
+
+function onCustomModelIdInput() {
+    extension_settings.sd.custom_model_id = String($('#sd_custom_model_id').val() ?? '').trim();
+    saveSettingsDebounced();
+}
+
 function onComfyWorkflowChange() {
     extension_settings.sd.comfy_workflow = $('#sd_comfy_workflow').find(':selected').val();
     saveSettingsDebounced();
@@ -1696,6 +1713,7 @@ async function loadSamplers() {
             samplers = await loadVladSamplers();
             break;
         case sources.openai:
+        case sources.custom:
             samplers = ['N/A'];
             break;
         case sources.aimlapi:
@@ -1950,6 +1968,9 @@ async function loadModels() {
             break;
         case sources.openai:
             models = await loadOpenAiModels();
+            break;
+        case sources.custom:
+            models = await loadCustomImageModels();
             break;
         case sources.aimlapi:
             models = await loadAimlapiModels();
@@ -2395,6 +2416,37 @@ async function loadOpenAiModels() {
     ];
 }
 
+async function loadCustomImageModels() {
+    const baseUrl = extension_settings.sd.custom_url;
+    if (!baseUrl) {
+        return [{ value: '', text: t`<Enter API Base URL & Model ID above>` }];
+    }
+
+    try {
+        const result = await fetch('/api/openai/custom/image-models', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ base_url: baseUrl }),
+        });
+
+        if (result.ok) {
+            const payload = await result.json();
+            const list = Array.isArray(payload?.data) ? payload.data : [];
+            if (list.length > 0) {
+                return list
+                    .map(m => m?.id || m?.name || m)
+                    .filter(id => typeof id === 'string' && id.length > 0)
+                    .sort((a, b) => a.localeCompare(b))
+                    .map(id => ({ value: id, text: id }));
+            }
+        }
+    } catch (error) {
+        console.warn('SD: Failed to load custom OpenAI-compatible models', error);
+    }
+
+    return [{ value: '', text: t`<Enter Model ID above>` }];
+}
+
 async function loadAimlapiModels() {
     $('#sd_aimlapi_key').toggleClass('success', !!secret_state[SECRET_KEYS.AIMLAPI]);
 
@@ -2593,6 +2645,7 @@ async function loadSchedulers() {
             schedulers = ['N/A'];
             break;
         case sources.openai:
+        case sources.custom:
             schedulers = ['N/A'];
             break;
         case sources.aimlapi:
@@ -2716,6 +2769,7 @@ async function loadVaes() {
             vaes = ['N/A'];
             break;
         case sources.openai:
+        case sources.custom:
             vaes = ['N/A'];
             break;
         case sources.aimlapi:
@@ -3178,7 +3232,7 @@ async function getPrompt(generationType, message, trigger, quietPrompt, combineN
             prompt = await generateMultimodalPrompt(generationType, quietPrompt);
             break;
         default:
-            prompt = await generatePrompt(quietPrompt);
+            prompt = await generatePrompt(quietPrompt, generationType);
             break;
     }
 
@@ -3287,11 +3341,25 @@ function getUserAvatarUrl() {
 /**
  * Generates a prompt using the main LLM API.
  * @param {string} quietPrompt - The prompt to use for the image generation.
+ * @param {number} [generationType] - The generation mode.
  * @returns {Promise<string>} - A promise that resolves when the prompt generation completes.
  */
-async function generatePrompt(quietPrompt) {
+async function generatePrompt(quietPrompt, generationType) {
     const toast = toastr.info('Generating image prompt with an LLM...', 'Image Generation');
-    const reply = await generateQuietPrompt({ quietPrompt });
+    let quietImage = null;
+    let finalQuietPrompt = quietPrompt;
+
+    if (extension_settings.sd.avatar_vision_prompt) {
+        const avatarUrl = generationType === generationMode.USER
+            ? getUserAvatarUrl()
+            : getCharacterAvatarUrl();
+        if (avatarUrl) {
+            quietImage = avatarUrl;
+            finalQuietPrompt = `${quietPrompt}\n\n[Use the attached avatar image as the visual reference for the subject's appearance, colors, design, and structure, while applying the scene, condition, and actions from the chat context.]`;
+        }
+    }
+
+    const reply = await generateQuietPrompt({ quietPrompt: finalQuietPrompt, quietImage });
     const processedReply = processReply(reply);
     toastr.clear(toast);
 
@@ -3360,6 +3428,9 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
                 break;
             case sources.openai:
                 result = await generateOpenAiImage(prefixedPrompt, signal);
+                break;
+            case sources.custom:
+                result = await generateCustomOpenAiImage(prefixedPrompt, signal);
                 break;
             case sources.aimlapi:
                 result = await generateAimlapiImage(prefixedPrompt, signal);
@@ -4160,6 +4231,48 @@ async function generateOpenAiImage(prompt, signal) {
     if (result.ok) {
         const data = await result.json();
         return { format: 'png', data: data?.data[0]?.b64_json };
+    } else {
+        const text = await result.text();
+        throw new Error(text);
+    }
+}
+
+/**
+ * Generates an image using a custom OpenAI-compatible /images/generations endpoint.
+ * @param {string} prompt - The prompt to generate the image.
+ * @param {AbortSignal} signal - An AbortSignal object that can be used to cancel the request.
+ * @returns {Promise<{format: string, data: string}>}
+ */
+async function generateCustomOpenAiImage(prompt, signal) {
+    const baseUrl = extension_settings.sd.custom_url?.trim();
+    if (!baseUrl) {
+        throw new Error('OpenAI-Compatible API Base URL is not set.');
+    }
+
+    const model = extension_settings.sd.custom_model_id?.trim() || extension_settings.sd.model;
+    if (!model) {
+        throw new Error('Model ID is not set.');
+    }
+
+    const width = extension_settings.sd.width || 1024;
+    const height = extension_settings.sd.height || 1024;
+
+    const result = await fetch('/api/openai/custom/generate-image', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        signal: signal,
+        body: JSON.stringify({
+            base_url: baseUrl,
+            prompt: prompt,
+            model: model,
+            size: `${width}x${height}`,
+            n: 1,
+        }),
+    });
+
+    if (result.ok) {
+        const data = await result.json();
+        return { format: 'png', data: data?.data?.[0]?.b64_json };
     } else {
         const text = await result.text();
         throw new Error(text);
@@ -5091,6 +5204,8 @@ function isValidState() {
             return secret_state[SECRET_KEYS.NOVEL];
         case sources.openai:
             return secret_state[SECRET_KEYS.OPENAI];
+        case sources.custom:
+            return !!extension_settings.sd.custom_url;
         case sources.aimlapi:
             return secret_state[SECRET_KEYS.AIMLAPI];
         case sources.comfy:
@@ -5865,6 +5980,10 @@ export async function init() {
     $('#sd_openai_quality').on('change', onOpenAiQualitySelect);
     $('#sd_openai_duration').on('input', onOpenAiDurationSelect);
     $('#sd_multimodal_captioning').on('input', onMultimodalCaptioningInput);
+    $('#sd_avatar_vision_prompt').on('input', function () {
+        extension_settings.sd.avatar_vision_prompt = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
     $('#sd_snap').on('input', onSnapInput);
     $('#sd_minimal_prompt_processing').on('input', onMinimalPromptProcessing);
     $('#sd_clip_skip').on('input', onClipSkipInput);
@@ -5878,6 +5997,8 @@ export async function init() {
     $('#sd_swap_dimensions').on('click', onSwapDimensionsClick);
     $('#sd_stability_style_preset').on('change', onStabilityStylePresetChange);
     $('#sd_huggingface_model_id').on('input', onHFModelInput);
+    $('#sd_custom_url').on('input', onCustomUrlInput);
+    $('#sd_custom_model_id').on('input', onCustomModelIdInput);
     $('#sd_function_tool').on('input', onFunctionToolInput);
     $('#sd_bfl_upsampling').on('input', onBflUpsamplingInput);
 
@@ -5940,6 +6061,7 @@ export async function init() {
                 [sources.comfy]: SECRET_KEYS.COMFY_RUNPOD,
                 [sources.pollinations]: SECRET_KEYS.POLLINATIONS,
                 [sources.workersai]: SECRET_KEYS.WORKERS_AI,
+                [sources.custom]: SECRET_KEYS.SD_CUSTOM,
             };
             const shouldReloadOptions = Object.entries(keySourceMap).some(([k, v]) => k === extension_settings.sd.source && v === key);
             if (!shouldReloadOptions) {

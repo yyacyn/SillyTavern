@@ -26,6 +26,10 @@
                 <input id="sd_multimodal_captioning" type="checkbox" />
                 <span data-i18n="sd_multimodal_captioning_txt">Use multimodal captioning for portraits</span>
             </label>
+            <label for="sd_avatar_vision_prompt" class="checkbox_label" title="Attach the character (or user) avatar image to the chat LLM when generating scene/character prompts so it can include visual details from the avatar alongside the chat context. Requires 'Send inline images' enabled in Chat Completion settings.">
+                <input id="sd_avatar_vision_prompt" type="checkbox" />
+                <span>Include avatar image in LLM prompt generation</span>
+            </label>
             <label for="sd_free_extend" class="checkbox_label" data-i18n="[title]sd_free_extend" title="Automatically extend free mode subject prompts (not portraits or backgrounds) using a currently selected LLM.">
                 <input id="sd_free_extend" type="checkbox" />
                 <span data-i18n="sd_free_extend_txt">Extend free mode prompts</span>
@@ -55,6 +59,7 @@
                 <option value="nanogpt">NanoGPT</option>
                 <option value="novel">NovelAI Diffusion</option>
                 <option value="openai">OpenAI</option>
+                <option value="custom">OpenAI-Compatible (Custom)</option>
                 <option value="openrouter">OpenRouter</option>
                 <option value="pollinations">Pollinations</option>
                 <option value="vlad">SD.Next (vladmandic)</option>
@@ -180,6 +185,19 @@
                 <div class="flex-container flexnowrap alignItemsBaseline marginBot5">
                     <strong class="flex1" data-i18n="API Key">API Key</strong>
                     <div id="sd_aimlapi_key" class="menu_button menu_button_icon manage-api-keys" data-key="api_key_aimlapi">
+                        <i class="fa-fw fa-solid fa-key"></i>
+                        <span data-i18n="Click to set">Click to set</span>
+                    </div>
+                </div>
+            </div>
+            <div data-sd-source="custom">
+                <label for="sd_custom_url" data-i18n="API URL">API Base URL</label>
+                <input id="sd_custom_url" type="text" class="text_pole" placeholder="e.g. https://api.unorouter.ai/v1" value="" />
+                <label for="sd_custom_model_id" data-i18n="Model ID">Model ID (optional override)</label>
+                <input id="sd_custom_model_id" type="text" class="text_pole" placeholder="Enter model ID or pick from Model dropdown below" value="" />
+                <div class="flex-container flexnowrap alignItemsBaseline marginBot5" style="margin-top: 5px;">
+                    <strong class="flex1" data-i18n="API Key">Custom API Key</strong>
+                    <div id="sd_custom_key" class="menu_button menu_button_icon manage-api-keys" data-key="api_key_sd_custom">
                         <i class="fa-fw fa-solid fa-key"></i>
                         <span data-i18n="Click to set">Click to set</span>
                     </div>
