@@ -36,6 +36,13 @@ Beginning in February 2023 as a fork of TavernAI 1.2.8, SillyTavern now has over
   - Added context-budget fallback when `maxContext - maxTokens <= 0`, `includeLastMessage` support for manual **Summarize now**, and a warning when reasoning models exhaust `max_tokens` before producing `content`.
 - **Connection Profile Notes**: Per-profile notes saved inside Connection Manager settings.
 - **Generation Type Mapping**: Maps `normal` and `quiet` generation triggers to `swipe` for `GENERATION_STARTED`, `GENERATION_AFTER_COMMANDS`, World Info triggers, and Prompt Manager.
+- **Image Generation Enhancements (`stable-diffusion`)**:
+  - **OpenAI-Compatible (Custom)** (`custom`): Supports custom Base URLs, optional Model ID override, `/models` discovery, async job polling (`GET /images/generations/:id`), `/chat/completions` image extraction, URL-to-base64 downloading, and an independent `api_key_sd_custom` key slot.
+  - **HuggingFace Space (Gradio)** (`hf_space`): Auto-discovers Gradio `/gradio_api/info` endpoints (e.g. `/generate`, `/edit`), uploads the character avatar via `/gradio_api/upload` for `/edit` workflows with natural-language edit instructions, and adds a dedicated `api_key_sd_huggingface` override key.
+  - **Avatar Vision Prompting** (`#sd_avatar_vision_prompt`): Option to attach the character/user avatar to the chat LLM (`quietImage`) when generating scene prompts.
+- **Gallery-to-Avatar & 1:1 Chat Avatar Cropping**:
+  - Set a character's avatar directly from the split-view **Set Avatar** button, the Character Management **Choose Avatar from Gallery** picker (`#avatar_from_gallery_button`), or the `⋮` menu on **Show Gallery** thumbnails (which also includes **Delete Image**).
+  - Automatically backs up the previous avatar into the character's gallery (`avatar_<hash>.png`), and opens a `1:1` crop/zoom dialog specifically for the chat avatar (`/api/characters/chat-avatar`) while keeping the character card image uncropped in Character Management and Split View.
 
 ---
 
