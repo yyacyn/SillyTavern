@@ -1144,7 +1144,8 @@ const huggingface = express.Router();
 
 huggingface.post('/generate', async (request, response) => {
     try {
-        const key = readSecret(request.user.directories, SECRET_KEYS.HUGGINGFACE);
+        const key = readSecret(request.user.directories, SECRET_KEYS.SD_HUGGINGFACE)
+            || readSecret(request.user.directories, SECRET_KEYS.HUGGINGFACE);
 
         if (!key) {
             console.warn('Hugging Face key not found.');
@@ -2193,6 +2194,284 @@ workersai.post('/generate', async (request, response) => {
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
+    }
+});
+
+/**
+ * Normalizes a Hugging Face Space URL or `owner/space` slug to its `.hf.space` origin.
+ * @param {string} rawUrl
+ * @returns {string}
+ */
+function normalizeHfSpaceOrigin(rawUrl) {
+    const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+
+    const slugMatch = trimmed.match(/^(?:https?:\/\/huggingface\.co\/spaces\/)?([^/\s]+)\/([^/\s?#]+)/i);
+    if (trimmed.includes('huggingface.co/spaces/') || (!trimmed.startsWith('http') && slugMatch)) {
+        const owner = slugMatch[1].toLowerCase().replace(/[._]/g, '-');
+        const repo = slugMatch[2].toLowerCase().replace(/[._]/g, '-');
+        return `https://${owner}-${repo}.hf.space`;
+    }
+
+    const parsed = new URL(trimmed);
+    return parsed.origin;
+}
+
+/**
+ * Resolves a local SillyTavern character or gallery image URL to a readable disk path.
+ * @param {import('../users.js').UserDirectoryList} directories
+ * @param {string} imageUrl
+ * @returns {string|null}
+ */
+function resolveLocalImagePath(directories, imageUrl) {
+    const clean = decodeURIComponent(String(imageUrl || '').split('?')[0]).replace(/^\/+/, '');
+    if (clean.startsWith('characters/')) {
+        const file = clean.replace(/^characters\//, '');
+        const resolved = path.resolve(directories.characters, file);
+        if (resolved.startsWith(path.resolve(directories.characters) + path.sep) && fs.existsSync(resolved)) {
+            return resolved;
+        }
+    }
+    if (clean.startsWith('user/')) {
+        const rel = clean.replace(/^user\//, '');
+        const resolved = path.resolve(directories.user, rel);
+        if (resolved.startsWith(path.resolve(directories.user) + path.sep) && fs.existsSync(resolved)) {
+            return resolved;
+        }
+    }
+    return null;
+}
+
+/**
+ * Picks the closest enum option for a `size` dropdown (e.g. "1024x1024 (1:1)") given width & height.
+ * @param {string[]} enumValues
+ * @param {number} width
+ * @param {number} height
+ * @returns {string}
+ */
+function pickClosestSizeEnum(enumValues, width, height) {
+    const targetRatio = (width || 1024) / (height || 1024);
+    let best = enumValues[0];
+    let bestDiff = Infinity;
+    for (const val of enumValues) {
+        const m = String(val).match(/(\d+)\s*x\s*(\d+)/i);
+        if (!m) continue;
+        const ratio = Number(m[1]) / Number(m[2]);
+        const diff = Math.abs(ratio - targetRatio);
+        if (diff < bestDiff) {
+            bestDiff = diff;
+            best = val;
+        }
+    }
+    return best;
+}
+
+router.post('/hf-space/info', async (request, response) => {
+    try {
+        const spaceOrigin = normalizeHfSpaceOrigin(request.body?.space_url);
+        if (!spaceOrigin) {
+            return response.json({ named_endpoints: {} });
+        }
+
+        const key = readSecret(request.user.directories, SECRET_KEYS.SD_HUGGINGFACE)
+            || readSecret(request.user.directories, SECRET_KEYS.HUGGINGFACE);
+        const headers = key ? { Authorization: `Bearer ${key}` } : {};
+
+        let infoRes = await fetch(`${spaceOrigin}/gradio_api/info`, { headers });
+        if (!infoRes.ok) {
+            infoRes = await fetch(`${spaceOrigin}/info`, { headers });
+        }
+        if (!infoRes.ok) {
+            return response.status(infoRes.status).send(await infoRes.text());
+        }
+
+        const info = await infoRes.json();
+        return response.json({ spaceOrigin, named_endpoints: info?.named_endpoints || {} });
+    } catch (error) {
+        console.error('HF Space info failed:', error);
+        return response.status(500).send(String(error));
+    }
+});
+
+router.post('/hf-space/generate', async (request, response) => {
+    try {
+        const {
+            space_url,
+            endpoint = '/generate',
+            prompt = '',
+            negative_prompt = '',
+            width = 1024,
+            height = 1024,
+            steps = 28,
+            seed = -1,
+            reference_image_url = '',
+        } = request.body || {};
+
+        const spaceOrigin = normalizeHfSpaceOrigin(space_url);
+        if (!spaceOrigin) {
+            return response.status(400).send('Missing Hugging Face Space URL');
+        }
+
+        const key = readSecret(request.user.directories, SECRET_KEYS.SD_HUGGINGFACE)
+            || readSecret(request.user.directories, SECRET_KEYS.HUGGINGFACE);
+        const authHeaders = key ? { Authorization: `Bearer ${key}` } : {};
+
+        let infoRes = await fetch(`${spaceOrigin}/gradio_api/info`, { headers: authHeaders });
+        let apiPrefix = '/gradio_api';
+        if (!infoRes.ok) {
+            infoRes = await fetch(`${spaceOrigin}/info`, { headers: authHeaders });
+            apiPrefix = '';
+        }
+        if (!infoRes.ok) {
+            return response.status(infoRes.status).send(`Failed to fetch Space API info: ${await infoRes.text()}`);
+        }
+
+        const info = await infoRes.json();
+        const endpoints = info?.named_endpoints || {};
+        const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+        const endpointSpec = endpoints[normalizedEndpoint] || Object.values(endpoints)[0];
+        const actualEndpointName = (endpoints[normalizedEndpoint] ? normalizedEndpoint : Object.keys(endpoints)[0] || '/generate').replace(/^\/+/, '');
+
+        let uploadedFileData = null;
+        if (reference_image_url) {
+            const localPath = resolveLocalImagePath(request.user.directories, reference_image_url);
+            if (!localPath) {
+                return response.status(400).send(`Could not resolve local reference image path: ${reference_image_url}`);
+            }
+            const fileBytes = await fs.promises.readFile(localPath);
+            const fileName = path.basename(localPath);
+            const mimeType = mime.lookup(localPath) || 'image/png';
+            const formData = new FormData();
+            formData.append('files', new Blob([fileBytes], { type: mimeType }), fileName);
+
+            const uploadRes = await globalThis.fetch(`${spaceOrigin}${apiPrefix}/upload`, {
+                method: 'POST',
+                headers: authHeaders,
+                body: formData,
+            });
+            if (!uploadRes.ok) {
+                return response.status(uploadRes.status).send(`Failed to upload reference image to Space: ${await uploadRes.text()}`);
+            }
+            const uploadedPaths = await uploadRes.json();
+            if (Array.isArray(uploadedPaths) && uploadedPaths[0]) {
+                uploadedFileData = {
+                    path: uploadedPaths[0],
+                    meta: { _type: 'gradio.FileData' },
+                };
+            } else {
+                return response.status(502).send(`Space upload returned unexpected response: ${JSON.stringify(uploadedPaths)}`);
+            }
+        }
+
+        const params = Array.isArray(endpointSpec?.parameters) ? endpointSpec.parameters : [];
+        const dataArgs = params.map((param) => {
+            const pName = String(param.parameter_name || '').toLowerCase();
+            const label = String(param.label || '').toLowerCase();
+            const comp = String(param.component || '').toLowerCase();
+
+            if (pName === 'prompt' || label.includes('prompt') && !label.includes('negative')) {
+                return prompt;
+            }
+            if (pName === 'negative_prompt' || label.includes('negative')) {
+                return negative_prompt || '';
+            }
+            if ((pName === 'input_image' || pName === 'image' || comp === 'image') && uploadedFileData) {
+                return uploadedFileData;
+            }
+            if (pName === 'extra_images' || comp === 'gallery') {
+                return [];
+            }
+            if (pName === 'size' && Array.isArray(param?.type?.enum) && param.type.enum.length > 0) {
+                return pickClosestSizeEnum(param.type.enum, Number(width), Number(height));
+            }
+            if (pName === 'width') return Number(width) || param.parameter_default;
+            if (pName === 'height') return Number(height) || param.parameter_default;
+            if (pName === 'steps' || pName === 'num_inference_steps') {
+                return Number(steps) || param.parameter_default || 28;
+            }
+            if (pName === 'seed') {
+                return Number(seed) >= 0 ? Number(seed) : (param.parameter_default ?? 0);
+            }
+            if (pName === 'randomize_seed') {
+                return Number(seed) < 0;
+            }
+            return param.parameter_has_default ? param.parameter_default : null;
+        });
+
+        const callRes = await fetch(`${spaceOrigin}${apiPrefix}/call/${actualEndpointName}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...authHeaders,
+            },
+            body: JSON.stringify({ data: dataArgs }),
+        });
+
+        if (!callRes.ok) {
+            return response.status(callRes.status).send(`Space call failed: ${await callRes.text()}`);
+        }
+
+        const callJson = await callRes.json();
+        const eventId = callJson?.event_id;
+        if (!eventId) {
+            return response.status(502).send('Space did not return an event_id');
+        }
+
+        const streamRes = await fetch(`${spaceOrigin}${apiPrefix}/call/${actualEndpointName}/${encodeURIComponent(eventId)}`, {
+            method: 'GET',
+            headers: authHeaders,
+        });
+
+        if (!streamRes.ok) {
+            return response.status(streamRes.status).send(`Space stream failed: ${await streamRes.text()}`);
+        }
+
+        const sseText = await streamRes.text();
+        const lines = sseText.split(/\r?\n/);
+        let currentEvent = '';
+        let completeData = null;
+        let errorData = null;
+
+        for (const line of lines) {
+            if (line.startsWith('event:')) {
+                currentEvent = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+                const payloadStr = line.slice(5).trim();
+                if (currentEvent === 'complete') {
+                    completeData = tryParse(payloadStr);
+                } else if (currentEvent === 'error') {
+                    errorData = payloadStr;
+                }
+            }
+        }
+
+        if (errorData) {
+            return response.status(500).send(`Space error: ${errorData}`);
+        }
+
+        const firstOutput = Array.isArray(completeData) ? completeData[0] : null;
+        const outputUrl = firstOutput?.url
+            || (firstOutput?.path ? `${spaceOrigin}${apiPrefix}/file=${firstOutput.path}` : null);
+
+        if (!outputUrl) {
+            console.warn('HF Space returned no image output:', sseText.slice(0, 500));
+            return response.status(502).send('HF Space did not return an image.');
+        }
+
+        if (outputUrl.startsWith('data:image/')) {
+            const b64 = outputUrl.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+            return response.send({ format: 'png', image: b64 });
+        }
+
+        const imgRes = await fetch(outputUrl, { headers: authHeaders });
+        if (!imgRes.ok) {
+            return response.status(500).send(`Failed to download Space image: ${imgRes.statusText}`);
+        }
+        const buffer = await imgRes.arrayBuffer();
+        return response.send({ format: 'png', image: Buffer.from(buffer).toString('base64') });
+    } catch (error) {
+        console.error('HF Space generate error:', error);
+        return response.status(500).send(String(error));
     }
 });
 

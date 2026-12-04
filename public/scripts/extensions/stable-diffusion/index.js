@@ -86,6 +86,7 @@ const sources = {
     pollinations: 'pollinations',
     stability: 'stability',
     huggingface: 'huggingface',
+    hf_space: 'hf_space',
     chutes: 'chutes',
     electronhub: 'electronhub',
     nanogpt: 'nanogpt',
@@ -300,6 +301,8 @@ const defaultSettings = {
     drawthings_auth: '',
     custom_url: '',
     custom_model_id: '',
+    hf_space_url: '',
+    hf_space_use_avatar: false,
 
     hr_upscaler: 'Latent',
     hr_scale: 1.0,
@@ -562,6 +565,8 @@ async function loadSettings() {
     $('#sd_huggingface_model_id').val(extension_settings.sd.huggingface_model_id);
     $('#sd_custom_url').val(extension_settings.sd.custom_url);
     $('#sd_custom_model_id').val(extension_settings.sd.custom_model_id);
+    $('#sd_hf_space_url').val(extension_settings.sd.hf_space_url);
+    $('#sd_hf_space_use_avatar').prop('checked', extension_settings.sd.hf_space_use_avatar);
     $('#sd_function_tool').prop('checked', extension_settings.sd.function_tool);
     $('#sd_bfl_upsampling').prop('checked', extension_settings.sd.bfl_upsampling);
     $('#sd_google_api').val(extension_settings.sd.google_api);
@@ -1732,6 +1737,7 @@ async function loadSamplers() {
             samplers = ['N/A'];
             break;
         case sources.huggingface:
+        case sources.hf_space:
             samplers = ['N/A'];
             break;
         case sources.chutes:
@@ -1989,6 +1995,9 @@ async function loadModels() {
             break;
         case sources.huggingface:
             models = [{ value: '', text: t`<Enter Model ID above>` }];
+            break;
+        case sources.hf_space:
+            models = await loadHfSpaceEndpoints();
             break;
         case sources.chutes:
             models = await loadChutesModels();
@@ -2447,6 +2456,38 @@ async function loadCustomImageModels() {
     return [{ value: '', text: t`<Enter Model ID above>` }];
 }
 
+async function loadHfSpaceEndpoints() {
+    const spaceUrl = extension_settings.sd.hf_space_url?.trim();
+    if (!spaceUrl) {
+        return [{ value: '/generate', text: '<Enter Space URL above>' }];
+    }
+
+    try {
+        const result = await fetch('/api/sd/hf-space/info', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ space_url: spaceUrl }),
+        });
+
+        if (result.ok) {
+            const data = await result.json();
+            const names = Object.keys(data?.named_endpoints || {});
+            if (names.length > 0) {
+                return names.map(name => ({
+                    value: name,
+                    text: data.named_endpoints[name]?.description
+                        ? `${name} — ${data.named_endpoints[name].description}`
+                        : name,
+                }));
+            }
+        }
+    } catch (error) {
+        console.warn('SD: Failed to load HF Space endpoints', error);
+    }
+
+    return [{ value: '/generate', text: '/generate' }];
+}
+
 async function loadAimlapiModels() {
     $('#sd_aimlapi_key').toggleClass('success', !!secret_state[SECRET_KEYS.AIMLAPI]);
 
@@ -2664,6 +2705,7 @@ async function loadSchedulers() {
             schedulers = ['N/A'];
             break;
         case sources.huggingface:
+        case sources.hf_space:
             schedulers = ['N/A'];
             break;
         case sources.chutes:
@@ -2788,6 +2830,7 @@ async function loadVaes() {
             vaes = ['N/A'];
             break;
         case sources.huggingface:
+        case sources.hf_space:
             vaes = ['N/A'];
             break;
         case sources.chutes:
@@ -3349,7 +3392,9 @@ async function generatePrompt(quietPrompt, generationType) {
     let quietImage = null;
     let finalQuietPrompt = quietPrompt;
 
-    if (extension_settings.sd.avatar_vision_prompt) {
+    if (extension_settings.sd.source === sources.hf_space && (extension_settings.sd.hf_space_use_avatar || /edit/i.test(extension_settings.sd.model))) {
+        finalQuietPrompt = `${finalQuietPrompt}\n\n[IMPORTANT: You are writing an instruction for an image-editing model that already has the character's avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Have the character in this image sitting in a dimly lit bedroom, wearing..., looking..."). Do NOT output comma-separated Danbooru tags.]`;
+    } else if (extension_settings.sd.avatar_vision_prompt) {
         const avatarUrl = generationType === generationMode.USER
             ? getUserAvatarUrl()
             : getCharacterAvatarUrl();
@@ -3459,6 +3504,11 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
             case sources.huggingface:
                 result = await generateHuggingFaceImage(prefixedPrompt, signal);
                 break;
+            case sources.hf_space: {
+                const isHfEdit = extension_settings.sd.hf_space_use_avatar || /edit/i.test(extension_settings.sd.model);
+                result = await generateHfSpaceImage(isHfEdit ? prompt : prefixedPrompt, negativePrompt, signal);
+                break;
+            }
             case sources.chutes:
                 result = await generateChutesImage(prefixedPrompt, negativePrompt, signal);
                 break;
@@ -4473,6 +4523,53 @@ async function generateHuggingFaceImage(prompt, signal) {
 }
 
 /**
+ * Generates (or edits) an image using a Hugging Face Gradio Space.
+ * @param {string} prompt - Prompt or edit instruction.
+ * @param {string} negativePrompt - Negative prompt (if supported by the Space).
+ * @param {AbortSignal} signal - AbortSignal for cancellation.
+ * @returns {Promise<{format: string, data: string}>}
+ */
+async function generateHfSpaceImage(prompt, negativePrompt, signal) {
+    const spaceUrl = extension_settings.sd.hf_space_url?.trim();
+    if (!spaceUrl) {
+        throw new Error('Hugging Face Space URL is not set.');
+    }
+
+    const endpoint = extension_settings.sd.model || '/generate';
+    const isEditEndpoint = /edit/i.test(endpoint);
+    const useAvatar = extension_settings.sd.hf_space_use_avatar || isEditEndpoint;
+    const referenceImageUrl = useAvatar ? getCharacterAvatarUrl() : '';
+    const finalPrompt = (useAvatar && !/\b(this image|this pic|this picture|reference image|edit)\b/i.test(prompt))
+        ? `Edit this image: keep the same character/subject's identity from the picture, and change the scene, pose, and environment to: ${prompt}`
+        : prompt;
+
+    const result = await fetch('/api/sd/hf-space/generate', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        signal: signal,
+        body: JSON.stringify({
+            space_url: spaceUrl,
+            endpoint: endpoint,
+            prompt: finalPrompt,
+            negative_prompt: negativePrompt,
+            width: extension_settings.sd.width || 1024,
+            height: extension_settings.sd.height || 1024,
+            steps: extension_settings.sd.steps || 28,
+            seed: extension_settings.sd.seed ?? -1,
+            reference_image_url: referenceImageUrl,
+        }),
+    });
+
+    if (result.ok) {
+        const data = await result.json();
+        return { format: data.format || 'png', data: data.image };
+    } else {
+        const text = await result.text();
+        throw new Error(text);
+    }
+}
+
+/**
  * Generates an image using the Chutes API.
  * @param {string} prompt - The main instruction used to guide the image generation.
  * @param {string} negativePrompt - The instruction used to restrict the image generation.
@@ -5225,7 +5322,9 @@ function isValidState() {
         case sources.stability:
             return secret_state[SECRET_KEYS.STABILITY];
         case sources.huggingface:
-            return secret_state[SECRET_KEYS.HUGGINGFACE];
+            return secret_state[SECRET_KEYS.SD_HUGGINGFACE] || secret_state[SECRET_KEYS.HUGGINGFACE];
+        case sources.hf_space:
+            return !!extension_settings.sd.hf_space_url;
         case sources.chutes:
             return secret_state[SECRET_KEYS.CHUTES];
         case sources.electronhub:
@@ -5999,6 +6098,14 @@ export async function init() {
     $('#sd_huggingface_model_id').on('input', onHFModelInput);
     $('#sd_custom_url').on('input', onCustomUrlInput);
     $('#sd_custom_model_id').on('input', onCustomModelIdInput);
+    $('#sd_hf_space_url').on('input', function () {
+        extension_settings.sd.hf_space_url = String($(this).val() ?? '').trim();
+        saveSettingsDebounced();
+    });
+    $('#sd_hf_space_use_avatar').on('input', function () {
+        extension_settings.sd.hf_space_use_avatar = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
     $('#sd_function_tool').on('input', onFunctionToolInput);
     $('#sd_bfl_upsampling').on('input', onBflUpsamplingInput);
 
@@ -6062,6 +6169,8 @@ export async function init() {
                 [sources.pollinations]: SECRET_KEYS.POLLINATIONS,
                 [sources.workersai]: SECRET_KEYS.WORKERS_AI,
                 [sources.custom]: SECRET_KEYS.SD_CUSTOM,
+                [sources.huggingface]: SECRET_KEYS.SD_HUGGINGFACE,
+                [sources.hf_space]: SECRET_KEYS.SD_HUGGINGFACE,
             };
             const shouldReloadOptions = Object.entries(keySourceMap).some(([k, v]) => k === extension_settings.sd.source && v === key);
             if (!shouldReloadOptions) {

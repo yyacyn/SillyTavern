@@ -71,6 +71,7 @@ export const SECRET_KEYS = {
     VOLCENGINE_ACCESS_KEY: 'volcengine_access_key',
     WORKERS_AI: 'api_key_workers_ai',
     SD_CUSTOM: 'api_key_sd_custom',
+    SD_HUGGINGFACE: 'api_key_sd_huggingface',
 };
 
 /**
