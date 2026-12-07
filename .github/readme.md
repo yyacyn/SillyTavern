@@ -57,6 +57,14 @@ cd SillyTavern
 
 Run [Start.bat](../Start.bat) (it automatically installs dependencies and starts the server).
 
+### Accessing from Other Devices on the Same Wi-Fi
+
+In `config.yaml` (gitignored):
+- Set `listen: true`
+- Add your local Wi-Fi subnet (e.g. `192.168.100.0/24`) under `whitelist:`
+- Set `basicAuthMode: true` and update `basicAuthUser` credentials
+- Allow Node.js / port `8000` on Private networks in Windows Firewall, then open `http://<your-local-ip>:8000`
+
 ### Syncing with Upstream SillyTavern
 
 ```bash
