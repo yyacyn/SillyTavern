@@ -8799,6 +8799,8 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#description_textarea').val(characters[chid].description);
     $('#character_world').val(characters[chid].data?.extensions?.world || '');
     $('#creator_notes_textarea').val(characters[chid].data?.creator_notes || characters[chid].creatorcomment);
+    $('#creator_notes_inline_edit').val(characters[chid].data?.creator_notes || characters[chid].creatorcomment || '').addClass('displayNone');
+    $('#creator_notes_spoiler, #creator_notes_empty').removeClass('displayNone');
     $('#creator_notes_spoiler').html(formatCreatorNotes(characters[chid].data?.creator_notes || characters[chid].creatorcomment, characters[chid].avatar));
     $('#character_version_textarea').val(characters[chid].data?.character_version || '');
     $('#system_prompt_textarea').val(characters[chid].data?.system_prompt || '');
@@ -11884,6 +11886,34 @@ jQuery(async function () {
         const notes = String($('#creator_notes_textarea').val());
         const avatar = menu_type === 'create' ? '' : characters[this_chid]?.avatar;
         $('#creator_notes_spoiler').html(formatCreatorNotes(notes, avatar));
+        if ($('#creator_notes_inline_edit').val() !== notes) {
+            $('#creator_notes_inline_edit').val(notes);
+        }
+    });
+
+    $('#creator_notes_edit_button').on('click', function (e) {
+        e.stopPropagation();
+        const drawer = $('#spoiler_free_desc');
+        const content = drawer.children('.inline-drawer-content');
+        const icon = drawer.find('.inline-drawer-icon');
+        if (!content.is(':visible')) {
+            content.slideDown(animation_duration);
+            icon.removeClass('down').addClass('up');
+        }
+
+        const inlineEdit = $('#creator_notes_inline_edit');
+        const isEditing = !inlineEdit.hasClass('displayNone');
+        if (isEditing) {
+            inlineEdit.addClass('displayNone');
+            $('#creator_notes_spoiler, #creator_notes_empty').removeClass('displayNone');
+        } else {
+            inlineEdit.val(String($('#creator_notes_textarea').val() ?? '')).removeClass('displayNone').trigger('focus');
+            $('#creator_notes_spoiler, #creator_notes_empty').addClass('displayNone');
+        }
+    });
+
+    $('#creator_notes_inline_edit').on('input', function () {
+        $('#creator_notes_textarea').val(String($(this).val() ?? '')).trigger('input');
     });
 
     $('#favorite_button').on('click', function () {

@@ -2305,6 +2305,7 @@ router.post('/hf-space/generate', async (request, response) => {
             steps = 28,
             seed = -1,
             reference_image_url = '',
+            reference_image_urls = null,
         } = request.body || {};
 
         const spaceOrigin = normalizeHfSpaceOrigin(space_url);
@@ -2332,11 +2333,16 @@ router.post('/hf-space/generate', async (request, response) => {
         const endpointSpec = endpoints[normalizedEndpoint] || Object.values(endpoints)[0];
         const actualEndpointName = (endpoints[normalizedEndpoint] ? normalizedEndpoint : Object.keys(endpoints)[0] || '/generate').replace(/^\/+/, '');
 
-        let uploadedFileData = null;
-        if (reference_image_url) {
-            const localPath = resolveLocalImagePath(request.user.directories, reference_image_url);
+        const rawRefUrls = Array.isArray(reference_image_urls)
+            ? reference_image_urls
+            : (reference_image_url ? [reference_image_url] : []);
+        const refUrls = rawRefUrls.map(u => String(u || '').trim()).filter(Boolean);
+
+        const uploadedFiles = [];
+        for (const refUrl of refUrls) {
+            const localPath = resolveLocalImagePath(request.user.directories, refUrl);
             if (!localPath) {
-                return response.status(400).send(`Could not resolve local reference image path: ${reference_image_url}`);
+                return response.status(400).send(`Could not resolve local reference image path: ${refUrl}`);
             }
             const fileBytes = await fs.promises.readFile(localPath);
             const fileName = path.basename(localPath);
@@ -2354,16 +2360,24 @@ router.post('/hf-space/generate', async (request, response) => {
             }
             const uploadedPaths = await uploadRes.json();
             if (Array.isArray(uploadedPaths) && uploadedPaths[0]) {
-                uploadedFileData = {
+                uploadedFiles.push({
                     path: uploadedPaths[0],
                     meta: { _type: 'gradio.FileData' },
-                };
+                });
             } else {
                 return response.status(502).send(`Space upload returned unexpected response: ${JSON.stringify(uploadedPaths)}`);
             }
         }
 
         const params = Array.isArray(endpointSpec?.parameters) ? endpointSpec.parameters : [];
+        const hasPrimaryImageParam = params.some((param) => {
+            const pName = String(param.parameter_name || '').toLowerCase();
+            const comp = String(param.component || '').toLowerCase();
+            return pName === 'input_image' || pName === 'image' || comp === 'image';
+        });
+        const uploadedFileData = uploadedFiles[0] || null;
+        const galleryFiles = hasPrimaryImageParam ? uploadedFiles.slice(1) : uploadedFiles;
+
         const dataArgs = params.map((param) => {
             const pName = String(param.parameter_name || '').toLowerCase();
             const label = String(param.label || '').toLowerCase();
@@ -2379,7 +2393,7 @@ router.post('/hf-space/generate', async (request, response) => {
                 return uploadedFileData;
             }
             if (pName === 'extra_images' || comp === 'gallery') {
-                return [];
+                return galleryFiles.map(fileData => ({ image: fileData, caption: null }));
             }
             if (pName === 'size' && Array.isArray(param?.type?.enum) && param.type.enum.length > 0) {
                 return pickClosestSizeEnum(param.type.enum, Number(width), Number(height));

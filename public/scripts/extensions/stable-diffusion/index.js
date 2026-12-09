@@ -34,6 +34,7 @@ import {
     delay,
     getBase64Async,
     getCharaFilename,
+    getSanitizedFilename,
     initScrollHeight,
     isFalseBoolean,
     isTrueBoolean,
@@ -815,12 +816,339 @@ async function onRenameStyleClick() {
     saveSettingsDebounced();
 }
 
+const GALLERY_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif']);
+
+/**
+ * Checks whether the current SD configuration uses a Hugging Face Space /edit flow with reference images.
+ * @returns {boolean}
+ */
+function isHfSpaceEditActive() {
+    return extension_settings.sd.source === sources.hf_space
+        && (extension_settings.sd.hf_space_use_avatar || /edit/i.test(extension_settings.sd.model));
+}
+
+/**
+ * Returns the default gallery folder name for the active character, if any.
+ * @returns {string}
+ */
+function getDefaultCharacterGalleryFolder() {
+    const context = getContext();
+    let char = null;
+    if (context.groupId) {
+        const lastAvatar = context.chat?.filter(x => !x.is_system && !x.is_user)?.slice(-1)[0]?.original_avatar;
+        if (lastAvatar) {
+            char = context.characters?.find(c => c.avatar === lastAvatar) || null;
+        }
+    } else if (context.characterId !== undefined) {
+        char = context.characters?.[context.characterId] || null;
+    }
+    if (!char) return '';
+    return extension_settings?.gallery?.folders?.[char.avatar] ?? char.name ?? '';
+}
+
+/**
+ * Fetches available gallery folder names from the server.
+ * @returns {Promise<string[]>}
+ */
+async function fetchGalleryFolders() {
+    try {
+        const response = await fetch('/api/images/folders', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+        });
+        if (!response.ok) return [];
+        const folders = await response.json();
+        return Array.isArray(folders) ? folders : [];
+    } catch (err) {
+        console.warn('Failed to load gallery folders:', err);
+        return [];
+    }
+}
+
+/**
+ * Fetches image URLs from a gallery folder.
+ * @param {string} folderName
+ * @returns {Promise<string[]>}
+ */
+async function fetchGalleryImageUrls(folderName) {
+    if (!folderName) return [];
+    try {
+        const response = await fetch('/api/images/list', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({
+                folder: folderName,
+                sortField: 'date',
+                sortOrder: 'desc',
+                type: 1,
+            }),
+        });
+        if (!response.ok) return [];
+        const files = await response.json();
+        if (!Array.isArray(files)) return [];
+        const sanitizedFolder = await getSanitizedFilename(folderName);
+        return files
+            .filter(f => GALLERY_IMAGE_EXTENSIONS.has(String(f).split('.').pop()?.toLowerCase()))
+            .map(f => `user/images/${encodeURIComponent(sanitizedFolder)}/${encodeURIComponent(f)}`);
+    } catch (err) {
+        console.warn('Failed to load gallery images:', err);
+        return [];
+    }
+}
+
+/**
+ * Opens a modal popup allowing the user to pick one or more reference images from the gallery.
+ * @param {string[]} alreadySelectedUrls
+ * @returns {Promise<string[]>} Newly selected image URLs
+ */
+async function openGalleryReferencePicker(alreadySelectedUrls) {
+    const existingSet = new Set(alreadySelectedUrls);
+    const newlySelected = new Set();
+
+    const container = document.createElement('div');
+    container.className = 'sd_gallery_picker';
+
+    const header = document.createElement('h3');
+    header.textContent = t`Select reference images from gallery`;
+    container.appendChild(header);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'sd_gallery_picker_toolbar';
+
+    const folderLabel = document.createElement('label');
+    folderLabel.textContent = t`Folder:`;
+    const folderSelect = document.createElement('select');
+    folderSelect.className = 'text_pole sd_gallery_picker_folder';
+    folderLabel.appendChild(folderSelect);
+
+    const countEl = document.createElement('span');
+    countEl.className = 'sd_gallery_picker_count';
+    const updateCount = () => {
+        countEl.textContent = t`${newlySelected.size} selected`;
+    };
+    updateCount();
+
+    toolbar.append(folderLabel, countEl);
+    container.appendChild(toolbar);
+
+    const grid = document.createElement('div');
+    grid.className = 'sd_gallery_picker_grid';
+    container.appendChild(grid);
+
+    const renderGrid = async (folderName) => {
+        grid.innerHTML = '';
+        const loading = document.createElement('div');
+        loading.className = 'sd_gallery_picker_empty';
+        loading.textContent = t`Loading gallery...`;
+        grid.appendChild(loading);
+
+        const urls = await fetchGalleryImageUrls(folderName);
+        grid.innerHTML = '';
+
+        if (urls.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sd_gallery_picker_empty';
+            empty.textContent = t`No images found in this gallery folder.`;
+            grid.appendChild(empty);
+            return;
+        }
+
+        for (const url of urls) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'sd_gallery_picker_item';
+            const isAlreadyAdded = existingSet.has(url);
+            if (isAlreadyAdded) {
+                item.classList.add('is-existing');
+                item.disabled = true;
+                item.title = t`Already added`;
+            } else if (newlySelected.has(url)) {
+                item.classList.add('is-selected');
+            }
+
+            const img = document.createElement('img');
+            img.src = url;
+            img.loading = 'lazy';
+            img.alt = decodeURIComponent(url.split('/').pop() || 'Gallery image');
+            item.appendChild(img);
+
+            if (isAlreadyAdded) {
+                const badge = document.createElement('span');
+                badge.className = 'sd_gallery_picker_badge';
+                badge.textContent = t`Added`;
+                item.appendChild(badge);
+            } else {
+                const check = document.createElement('span');
+                check.className = 'sd_gallery_picker_check fa-solid fa-check';
+                item.appendChild(check);
+
+                item.addEventListener('click', () => {
+                    if (newlySelected.has(url)) {
+                        newlySelected.delete(url);
+                        item.classList.remove('is-selected');
+                    } else {
+                        newlySelected.add(url);
+                        item.classList.add('is-selected');
+                    }
+                    updateCount();
+                });
+            }
+
+            grid.appendChild(item);
+        }
+    };
+
+    const defaultFolder = getDefaultCharacterGalleryFolder();
+    const folders = await fetchGalleryFolders();
+    const folderSet = new Set(folders);
+    if (defaultFolder && !folderSet.has(defaultFolder)) {
+        folders.unshift(defaultFolder);
+    }
+
+    if (folders.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = t`(No gallery folders)`;
+        folderSelect.appendChild(opt);
+    } else {
+        for (const folder of folders) {
+            const opt = document.createElement('option');
+            opt.value = folder;
+            opt.textContent = folder;
+            if (folder === defaultFolder) {
+                opt.selected = true;
+            }
+            folderSelect.appendChild(opt);
+        }
+    }
+
+    folderSelect.addEventListener('change', () => {
+        renderGrid(folderSelect.value);
+    });
+
+    const initialFolder = folderSelect.value || folders[0] || '';
+    if (initialFolder) {
+        void renderGrid(initialFolder);
+    } else {
+        const empty = document.createElement('div');
+        empty.className = 'sd_gallery_picker_empty';
+        empty.textContent = t`No images found in this gallery folder.`;
+        grid.appendChild(empty);
+    }
+
+    const popup = new Popup(container, POPUP_TYPE.CONFIRM, null, {
+        wide: true,
+        large: true,
+        allowVerticalScrolling: true,
+        okButton: t`Add selected`,
+        cancelButton: t`Cancel`,
+    });
+    const confirmed = await popup.show();
+    return confirmed ? Array.from(newlySelected) : [];
+}
+
+/**
+ * Builds the reference images selector UI for the prompt review popup.
+ * @param {string[]} selectedUrls Mutable array of selected reference image URLs
+ * @param {string} defaultAvatarUrl Default character avatar URL
+ * @returns {HTMLElement}
+ */
+function createRefineReferenceSection(selectedUrls, defaultAvatarUrl) {
+    const section = document.createElement('div');
+    section.className = 'sd_refine_ref_section';
+
+    const header = document.createElement('div');
+    header.className = 'sd_refine_ref_header';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'sd_refine_ref_title_wrap';
+    const title = document.createElement('span');
+    title.className = 'sd_refine_ref_title';
+    title.textContent = t`Reference images`;
+    const hint = document.createElement('small');
+    hint.className = 'sd_refine_ref_hint';
+    hint.textContent = t`Avatar is included by default; add more from the gallery for /edit.`;
+    titleWrap.append(title, hint);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'menu_button menu_button_icon sd_refine_ref_add';
+    const addIcon = document.createElement('i');
+    addIcon.className = 'fa-solid fa-images';
+    const addText = document.createElement('span');
+    addText.textContent = t`Add from gallery`;
+    addBtn.append(addIcon, addText);
+
+    header.append(titleWrap, addBtn);
+    section.appendChild(header);
+
+    const list = document.createElement('div');
+    list.className = 'sd_refine_ref_list';
+    section.appendChild(list);
+
+    const renderList = () => {
+        list.innerHTML = '';
+        if (selectedUrls.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sd_refine_ref_empty';
+            empty.textContent = t`No reference images selected.`;
+            list.appendChild(empty);
+            return;
+        }
+
+        selectedUrls.forEach((url, index) => {
+            const item = document.createElement('div');
+            item.className = 'sd_refine_ref_item';
+
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = t`Reference image`;
+            item.appendChild(img);
+
+            if (defaultAvatarUrl && url === defaultAvatarUrl) {
+                const badge = document.createElement('span');
+                badge.className = 'sd_refine_ref_badge';
+                badge.textContent = t`Avatar`;
+                item.appendChild(badge);
+            }
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'sd_refine_ref_remove menu_button fa-solid fa-xmark';
+            removeBtn.title = t`Remove reference image`;
+            removeBtn.addEventListener('click', () => {
+                selectedUrls.splice(index, 1);
+                renderList();
+            });
+            item.appendChild(removeBtn);
+
+            list.appendChild(item);
+        });
+    };
+
+    addBtn.addEventListener('click', async () => {
+        const added = await openGalleryReferencePicker(selectedUrls);
+        if (added.length > 0) {
+            for (const url of added) {
+                if (!selectedUrls.includes(url)) {
+                    selectedUrls.push(url);
+                }
+            }
+            renderList();
+        }
+    });
+
+    renderList();
+    return section;
+}
+
 /**
  * Modifies prompt based on user inputs.
  * @param {string} prompt Prompt to refine
  * @param {object} [args] Additional arguments for refinement
  * @param {string} [args.negative] Negative prompt to prefill
  * @param {string} [args.resolution] Saved resolution to offer as a checkbox option
+ * @param {string[]} [args.referenceImages] Selected reference image URLs for HF Space /edit
  * @returns {Promise<string>} Refined prompt
  */
 async function refinePrompt(prompt, args = null) {
@@ -847,6 +1175,12 @@ async function refinePrompt(prompt, args = null) {
             });
         }
 
+        const showReferencePicker = isHfSpaceEditActive();
+        const defaultAvatarUrl = showReferencePicker ? getCharacterAvatarUrl() : '';
+        const selectedReferenceImages = showReferencePicker
+            ? (Array.isArray(args?.referenceImages) ? [...args.referenceImages] : (defaultAvatarUrl ? [defaultAvatarUrl] : []))
+            : [];
+
         const refinedPrompt = await Popup.show.input(
             t`Review and edit the prompt:`,
             t`Press "Cancel" to abort the image generation.`,
@@ -856,8 +1190,21 @@ async function refinePrompt(prompt, args = null) {
                 okButton: t`Continue`,
                 cancelButton: t`Cancel`,
                 customInputs,
+                onOpen: (popup) => {
+                    if (!showReferencePicker) return;
+                    const refSection = createRefineReferenceSection(selectedReferenceImages, defaultAvatarUrl);
+                    popup.mainInput.after(refSection);
+                },
                 onClose: (popup) => {
-                    if (!popup.result || !(popup.inputResults instanceof Map) || !args) {
+                    if (!popup.result || !args) {
+                        return;
+                    }
+
+                    if (showReferencePicker) {
+                        args.referenceImages = [...selectedReferenceImages];
+                    }
+
+                    if (!(popup.inputResults instanceof Map)) {
                         return;
                     }
 
@@ -3144,8 +3491,10 @@ async function generatePicture(initiator, args, trigger, message, callback) {
     try {
         const combineNegatives = (prefix) => { negativePromptPrefix = combinePrefixes(negativePromptPrefix, prefix); };
 
+        const refineArgs = {};
+
         // generate the text prompt for the image
-        let prompt = await getPrompt(generationType, message, trigger, quietPrompt, combineNegatives);
+        let prompt = await getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs);
         console.log('Processed image prompt:', prompt);
 
         // Extension hook for prompt processing
@@ -3167,7 +3516,7 @@ async function generatePicture(initiator, args, trigger, message, callback) {
         });
 
         // generate the image
-        imagePath = await sendGenerationRequest(generationType, prompt, negativePromptPrefix, characterName, callback, initiator, abortController.signal);
+        imagePath = await sendGenerationRequest(generationType, prompt, negativePromptPrefix, characterName, callback, initiator, abortController.signal, refineArgs);
     } catch (err) {
         // Check if this was an intentional abort by user
         if (abortController.signal.aborted) {
@@ -3257,9 +3606,10 @@ function restoreOriginalDimensions(savedParams) {
  * @param {string} trigger A trigger string to use for the image generation.
  * @param {string} quietPrompt A quiet prompt to use for the image generation.
  * @param {function} combineNegatives A function that combines the negative prompt with other prompts.
+ * @param {object} [refineArgs] Additional arguments for prompt refinement
  * @returns {Promise<string>} - A promise that resolves when the prompt generation completes.
  */
-async function getPrompt(generationType, message, trigger, quietPrompt, combineNegatives) {
+async function getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs = null) {
     let prompt;
     console.log('getPrompt: Generation mode', generationType, 'triggered with', trigger);
     switch (generationType) {
@@ -3284,7 +3634,7 @@ async function getPrompt(generationType, message, trigger, quietPrompt, combineN
     }
 
     if (generationType !== generationMode.FREE) {
-        prompt = await refinePrompt(prompt);
+        prompt = await refinePrompt(prompt, refineArgs);
     }
 
     return prompt;
@@ -3393,14 +3743,14 @@ async function generatePrompt(quietPrompt, generationType) {
     let finalQuietPrompt = quietPrompt;
 
     if (extension_settings.sd.source === sources.hf_space && (extension_settings.sd.hf_space_use_avatar || /edit/i.test(extension_settings.sd.model))) {
-        finalQuietPrompt = `${finalQuietPrompt}\n\n[IMPORTANT: You are writing an instruction for an image-editing model that already has the character's avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Have the character in this image sitting in a dimly lit bedroom, wearing..., looking..."). Do NOT output comma-separated Danbooru tags.]`;
+        finalQuietPrompt = `${finalQuietPrompt}\n\n[IMPORTANT: You are writing an instruction for an image-editing model that already has the character's avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Have the character in this image sitting in a dimly lit bedroom, wearing..., looking..."). Keep the art style consistent with the reference image (if the image is realistic/photographic, keep it realistic; otherwise keep the exact same art style). Do NOT output comma-separated Danbooru tags.]`;
     } else if (extension_settings.sd.avatar_vision_prompt) {
         const avatarUrl = generationType === generationMode.USER
             ? getUserAvatarUrl()
             : getCharacterAvatarUrl();
         if (avatarUrl) {
             quietImage = avatarUrl;
-            finalQuietPrompt = `${quietPrompt}\n\n[Use the attached avatar image as the visual reference for the subject's appearance, colors, design, and structure, while applying the scene, condition, and actions from the chat context.]`;
+            finalQuietPrompt = `${quietPrompt}\n\n[Use the attached avatar image as the visual reference for the subject's appearance, colors, design, and structure, while applying the scene, condition, and actions from the chat context. Keep the art style consistent with the attached avatar image (if it is realistic/photographic, specify realistic photography; otherwise keep the exact same art style).]`;
         }
     }
 
@@ -3425,9 +3775,10 @@ async function generatePrompt(quietPrompt, generationType) {
  * @param {function} callback Callback function to be called after image generation
  * @param {string} initiator The initiator of the image generation
  * @param {AbortSignal} signal Abort signal to cancel the request
+ * @param {object} [refineArgs] Additional arguments from prompt refinement
  * @returns
  */
-async function sendGenerationRequest(generationType, prompt, additionalNegativePrefix, characterName, callback, initiator, signal) {
+async function sendGenerationRequest(generationType, prompt, additionalNegativePrefix, characterName, callback, initiator, signal, refineArgs = null) {
     const noCharPrefix = [generationMode.FREE, generationMode.BACKGROUND, generationMode.USER, generationMode.USER_MULTIMODAL, generationMode.FREE_EXTENDED];
     const isCharChat = this_chid !== undefined && !selected_group;
     const ignoreNoCharForSwipe = initiator === initiators.swipe && isCharChat;
@@ -3505,8 +3856,8 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
                 result = await generateHuggingFaceImage(prefixedPrompt, signal);
                 break;
             case sources.hf_space: {
-                const isHfEdit = extension_settings.sd.hf_space_use_avatar || /edit/i.test(extension_settings.sd.model);
-                result = await generateHfSpaceImage(isHfEdit ? prompt : prefixedPrompt, negativePrompt, signal);
+                const isHfEdit = isHfSpaceEditActive();
+                result = await generateHfSpaceImage(isHfEdit ? prompt : prefixedPrompt, negativePrompt, signal, refineArgs?.referenceImages);
                 break;
             }
             case sources.chutes:
@@ -4527,9 +4878,10 @@ async function generateHuggingFaceImage(prompt, signal) {
  * @param {string} prompt - Prompt or edit instruction.
  * @param {string} negativePrompt - Negative prompt (if supported by the Space).
  * @param {AbortSignal} signal - AbortSignal for cancellation.
+ * @param {string[]|null} [referenceImages] - Optional list of local reference image URLs.
  * @returns {Promise<{format: string, data: string}>}
  */
-async function generateHfSpaceImage(prompt, negativePrompt, signal) {
+async function generateHfSpaceImage(prompt, negativePrompt, signal, referenceImages = null) {
     const spaceUrl = extension_settings.sd.hf_space_url?.trim();
     if (!spaceUrl) {
         throw new Error('Hugging Face Space URL is not set.');
@@ -4538,10 +4890,18 @@ async function generateHfSpaceImage(prompt, negativePrompt, signal) {
     const endpoint = extension_settings.sd.model || '/generate';
     const isEditEndpoint = /edit/i.test(endpoint);
     const useAvatar = extension_settings.sd.hf_space_use_avatar || isEditEndpoint;
-    const referenceImageUrl = useAvatar ? getCharacterAvatarUrl() : '';
-    const finalPrompt = (useAvatar && !/\b(this image|this pic|this picture|reference image|edit)\b/i.test(prompt))
+    const defaultAvatarUrl = useAvatar ? getCharacterAvatarUrl() : '';
+    const resolvedReferenceImages = Array.isArray(referenceImages)
+        ? referenceImages.filter(Boolean)
+        : (defaultAvatarUrl ? [defaultAvatarUrl] : []);
+    const hasReferences = resolvedReferenceImages.length > 0;
+    let finalPrompt = (hasReferences && !/\b(this image|this pic|this picture|reference image|edit)\b/i.test(prompt))
         ? `Edit this image: keep the same character/subject's identity from the picture, and change the scene, pose, and environment to: ${prompt}`
         : prompt;
+
+    if (hasReferences && !/\bart\s*style\b/i.test(finalPrompt)) {
+        finalPrompt = `${finalPrompt} Keep the exact same art style as the reference image (if realistic/photographic, keep it realistic; otherwise preserve the same art style).`;
+    }
 
     const result = await fetch('/api/sd/hf-space/generate', {
         method: 'POST',
@@ -4556,7 +4916,8 @@ async function generateHfSpaceImage(prompt, negativePrompt, signal) {
             height: extension_settings.sd.height || 1024,
             steps: extension_settings.sd.steps || 28,
             seed: extension_settings.sd.seed ?? -1,
-            reference_image_url: referenceImageUrl,
+            reference_image_url: resolvedReferenceImages[0] || '',
+            reference_image_urls: resolvedReferenceImages,
         }),
     });
 
@@ -5524,7 +5885,7 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
         });
 
         onStart();
-        result.url = await sendGenerationRequest(generationType, prompt, refineArgs.negative, characterName, callback, initiators.swipe, abortController.signal);
+        result.url = await sendGenerationRequest(generationType, prompt, refineArgs.negative, characterName, callback, initiators.swipe, abortController.signal, refineArgs);
         result.generation_type = generationType;
         result.title = prompt;
         result.negative = refineArgs.negative;
