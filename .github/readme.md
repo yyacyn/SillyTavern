@@ -38,7 +38,7 @@ Beginning in February 2023 as a fork of TavernAI 1.2.8, SillyTavern now has over
 - **Generation Type Mapping**: Maps `normal` and `quiet` generation triggers to `swipe` for `GENERATION_STARTED`, `GENERATION_AFTER_COMMANDS`, World Info triggers, and Prompt Manager.
 - **Image Generation Enhancements (`stable-diffusion`)**:
   - **OpenAI-Compatible (Custom)** (`custom`): Supports custom Base URLs, optional Model ID override, `/models` discovery, async job polling (`GET /images/generations/:id`), `/chat/completions` image extraction, URL-to-base64 downloading, and an independent `api_key_sd_custom` key slot.
-  - **HuggingFace Space (Gradio)** (`hf_space`): Auto-discovers Gradio `/gradio_api/info` endpoints (e.g. `/generate`, `/edit`), uploads the character avatar via `/gradio_api/upload` for `/edit` workflows with natural-language edit instructions, and adds a dedicated `api_key_sd_huggingface` override key.
+  - **HuggingFace Space (Gradio)** (`hf_space`): Auto-discovers Gradio `/gradio_api/info` endpoints (e.g. `/generate`, `/edit`), uploads the character avatar via `/gradio_api/upload` for `/edit` workflows with natural-language edit instructions, lets you add extra reference images from the gallery alongside the default avatar during prompt review (`reference_image_urls` → `input_image` + `extra_images`), and adds a dedicated `api_key_sd_huggingface` override key.
   - **Avatar Vision Prompting** (`#sd_avatar_vision_prompt`): Option to attach the character/user avatar to the chat LLM (`quietImage`) when generating scene prompts.
 - **Gallery-to-Avatar & 1:1 Chat Avatar Cropping**:
   - Set a character's avatar directly from the split-view **Set Avatar** button, the Character Management **Choose Avatar from Gallery** picker (`#avatar_from_gallery_button`), or the `⋮` menu on **Show Gallery** thumbnails (which also includes **Delete Image**).
@@ -55,7 +55,7 @@ git clone https://github.com/yyacyn/SillyTavern.git
 cd SillyTavern
 ```
 
-Run [Start.bat](../Start.bat) (it automatically installs dependencies and starts the server).
+Run [Start.bat](../Start.bat) (it installs dependencies, starts KoboldCpp with `model/conf.kcpps` if not already running, and launches the SillyTavern server).
 
 ### Accessing from Other Devices on the Same Wi-Fi
 
