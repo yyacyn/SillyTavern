@@ -55,6 +55,7 @@ public/scripts/extensions/third-party
 /certs
 .aider*
 .env
+.ipynb
 /StartDev.bat
 yarn.lock
 *.code-workspace

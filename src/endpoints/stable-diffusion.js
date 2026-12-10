@@ -2370,13 +2370,14 @@ router.post('/hf-space/generate', async (request, response) => {
         }
 
         const params = Array.isArray(endpointSpec?.parameters) ? endpointSpec.parameters : [];
-        const hasPrimaryImageParam = params.some((param) => {
+        const isSingleImageParam = (param) => {
             const pName = String(param.parameter_name || '').toLowerCase();
             const comp = String(param.component || '').toLowerCase();
             return pName === 'input_image' || pName === 'image' || comp === 'image';
-        });
-        const uploadedFileData = uploadedFiles[0] || null;
-        const galleryFiles = hasPrimaryImageParam ? uploadedFiles.slice(1) : uploadedFiles;
+        };
+        const singleImageParamCount = params.filter(isSingleImageParam).length;
+        let nextImageIndex = 0;
+        const galleryFiles = uploadedFiles.slice(singleImageParamCount);
 
         const dataArgs = params.map((param) => {
             const pName = String(param.parameter_name || '').toLowerCase();
@@ -2389,10 +2390,13 @@ router.post('/hf-space/generate', async (request, response) => {
             if (pName === 'negative_prompt' || label.includes('negative')) {
                 return negative_prompt || '';
             }
-            if ((pName === 'input_image' || pName === 'image' || comp === 'image') && uploadedFileData) {
-                return uploadedFileData;
+            if (isSingleImageParam(param)) {
+                if (nextImageIndex < uploadedFiles.length) {
+                    return uploadedFiles[nextImageIndex++];
+                }
+                return param.parameter_has_default ? param.parameter_default : null;
             }
-            if (pName === 'extra_images' || comp === 'gallery') {
+            if (pName === 'extra_images' || pName === 'input_images_extra' || comp === 'gallery') {
                 return galleryFiles.map(fileData => ({ image: fileData, caption: null }));
             }
             if (pName === 'size' && Array.isArray(param?.type?.enum) && param.type.enum.length > 0) {
@@ -2406,7 +2410,7 @@ router.post('/hf-space/generate', async (request, response) => {
             if (pName === 'seed') {
                 return Number(seed) >= 0 ? Number(seed) : (param.parameter_default ?? 0);
             }
-            if (pName === 'randomize_seed') {
+            if (pName === 'randomize_seed' || pName === 'randomize') {
                 return Number(seed) < 0;
             }
             return param.parameter_has_default ? param.parameter_default : null;

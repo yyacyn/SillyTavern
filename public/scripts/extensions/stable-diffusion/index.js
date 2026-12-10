@@ -1149,10 +1149,12 @@ function createRefineReferenceSection(selectedUrls, defaultAvatarUrl) {
  * @param {string} [args.negative] Negative prompt to prefill
  * @param {string} [args.resolution] Saved resolution to offer as a checkbox option
  * @param {string[]} [args.referenceImages] Selected reference image URLs for HF Space /edit
+ * @param {object} [options] Additional behavior options
+ * @param {boolean} [options.force=false] Show the review popup even if refine_mode is disabled
  * @returns {Promise<string>} Refined prompt
  */
-async function refinePrompt(prompt, args = null) {
-    if (extension_settings.sd.refine_mode) {
+async function refinePrompt(prompt, args = null, { force = false } = {}) {
+    if (extension_settings.sd.refine_mode || force) {
         /** @type {import('../../popup.js').CustomPopupInput[]} */
         const customInputs = [];
 
@@ -3491,10 +3493,10 @@ async function generatePicture(initiator, args, trigger, message, callback) {
     try {
         const combineNegatives = (prefix) => { negativePromptPrefix = combinePrefixes(negativePromptPrefix, prefix); };
 
-        const refineArgs = {};
+        const refineArgs = { quiet: isTrueBoolean(args?.quiet) };
 
         // generate the text prompt for the image
-        let prompt = await getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs);
+        let prompt = await getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs, initiator);
         console.log('Processed image prompt:', prompt);
 
         // Extension hook for prompt processing
@@ -3607,9 +3609,10 @@ function restoreOriginalDimensions(savedParams) {
  * @param {string} quietPrompt A quiet prompt to use for the image generation.
  * @param {function} combineNegatives A function that combines the negative prompt with other prompts.
  * @param {object} [refineArgs] Additional arguments for prompt refinement
+ * @param {string} [initiator] The initiator of the image generation
  * @returns {Promise<string>} - A promise that resolves when the prompt generation completes.
  */
-async function getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs = null) {
+async function getPrompt(generationType, message, trigger, quietPrompt, combineNegatives, refineArgs = null, initiator = null) {
     let prompt;
     console.log('getPrompt: Generation mode', generationType, 'triggered with', trigger);
     switch (generationType) {
@@ -3633,8 +3636,9 @@ async function getPrompt(generationType, message, trigger, quietPrompt, combineN
         prompt = generateFreeModePrompt(prompt.trim(), combineNegatives);
     }
 
-    if (generationType !== generationMode.FREE) {
-        prompt = await refinePrompt(prompt, refineArgs);
+    const forceRefineForCommand = initiator === initiators.command && isHfSpaceEditActive() && !refineArgs?.quiet;
+    if (generationType !== generationMode.FREE || forceRefineForCommand) {
+        prompt = await refinePrompt(prompt, refineArgs, { force: forceRefineForCommand });
     }
 
     return prompt;
