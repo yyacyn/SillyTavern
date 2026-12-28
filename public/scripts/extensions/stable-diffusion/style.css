@@ -294,3 +294,137 @@
     background: var(--black70a);
     color: var(--SmartThemeBodyColor);
 }
+
+.sd_charsheet_popup {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-align: left;
+}
+
+.sd_charsheet_popup h3 {
+    margin: 0;
+}
+
+.sd_charsheet_field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sd_charsheet_views_header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.sd_charsheet_count {
+    font-weight: 600;
+}
+
+.sd_charsheet_groups {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    background: var(--black30a);
+}
+
+.sd_charsheet_group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sd_charsheet_group_head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sd_charsheet_group_title {
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.sd_charsheet_group_toggle {
+    font-size: 0.85em;
+    padding: 2px 8px;
+}
+
+.sd_charsheet_chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sd_charsheet_chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    background: var(--black50a);
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.9em;
+    transition: border-color 0.15s ease;
+}
+
+.sd_charsheet_chip:hover {
+    border-color: var(--SmartThemeQuoteColor);
+}
+
+.sd_charsheet_chip input[type="checkbox"] {
+    margin: 0;
+}
+
+.sd_charsheet_options {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.sd_charsheet_cols {
+    width: auto;
+    display: inline-block;
+    margin-left: 4px;
+}
+
+.sd_charsheet_actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sd_charsheet_status {
+    font-size: 0.92em;
+    opacity: 0.85;
+    min-height: 1.2em;
+}
+
+.sd_charsheet_preview {
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    padding: 8px;
+    background: var(--black50a);
+    text-align: center;
+    max-height: 55vh;
+    overflow: auto;
+}
+
+.sd_charsheet_preview img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+    display: block;
+    margin: 0 auto;
+}

@@ -23,6 +23,7 @@
                     <option value="bing">Bing</option>
                     <option value="oneringtranslator">OneRingTranslator</option>
                     <option value="yandex">Yandex</option>
+                    <option value="connection_profile">Connection Profile (LLM)</option>
                 </select>
                 <select id="deepl_api_endpoint" class="margin0 text_pole flex1" title="DeepL API Endpoint">
                     <option value="free">Free</option>
@@ -36,6 +37,10 @@
                     <i class="fa-solid fa-link"></i>
                     <span>URL</span>
                 </div>
+            </div>
+            <div id="translation_connection_profile_container" class="marginBot5" style="display: none;">
+                <label for="translation_connection_profile" data-i18n="Connection Profile">Connection Profile</label>
+                <select id="translation_connection_profile" class="text_pole"></select>
             </div>
             <label data-i18n="ext_translate_target_lang" for="translation_target_language">Target Language</label>
             <select id="translation_target_language" name="target_language"></select>

@@ -10,6 +10,7 @@ import {
     updateMessageBlock,
 } from '../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
+import { ConnectionManagerRequestService } from '../shared.js';
 import { POPUP_TYPE, callGenericPopup } from '../../popup.js';
 import { updateReasoningUI } from '../../reasoning.js';
 import { secret_state } from '../../secrets.js';
@@ -34,6 +35,7 @@ const defaultSettings = {
     target_language: 'en',
     internal_language: 'en',
     provider: 'google',
+    connection_profile: '',
     auto_mode: autoModeOptions.NONE,
     deepl_endpoint: 'free',
 };
@@ -157,6 +159,7 @@ function showKeysButton() {
     $('#translate_url_button').toggle(providerOptionalUrl).data('key', extension_settings.translate.provider + '_url');
     $('#translate_url_button').toggleClass('success', Boolean(secret_state[extension_settings.translate.provider + '_url']));
     $('#deepl_api_endpoint').toggle(extension_settings.translate.provider === 'deepl');
+    $('#translation_connection_profile_container').toggle(extension_settings.translate.provider === 'connection_profile');
 }
 
 function loadSettings() {
@@ -485,6 +488,48 @@ async function translate(text, lang, provider = null) {
 }
 
 /**
+ * Translates text using a Connection Manager profile.
+ * @param {string} text Text to translate
+ * @param {string} lang Target language code
+ * @returns {Promise<string>} Translated text
+ */
+async function translateProviderConnectionProfile(text, lang) {
+    const profileId = extension_settings.translate.connection_profile;
+    if (!profileId) {
+        throw new Error('No Connection Profile selected for translation.');
+    }
+
+    const targetLanguageName = Object.entries(languageCodes).find(([, code]) => code === lang)?.[0] || lang;
+    const messages = [
+        {
+            role: 'system',
+            content: `You are a professional translator. Translate the user's text into ${targetLanguageName} naturally, preserving the original tone, register, and all Markdown formatting (such as *italics*, **bold**, quotes, and line breaks). Output ONLY the translated text with no explanations or extra commentary.`,
+        },
+        {
+            role: 'user',
+            content: text,
+        },
+    ];
+    const maxTokens = Math.max(512, Math.min(4096, Math.ceil(text.length * 1.5)));
+    const response = await ConnectionManagerRequestService.sendRequest(
+        profileId,
+        messages,
+        maxTokens,
+        { stream: false, extractData: true },
+    );
+
+    const translated = String(response?.content ?? '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .trim();
+
+    if (!translated) {
+        throw new Error('Connection Profile returned an empty translation.');
+    }
+
+    return translated;
+}
+
+/**
  * Common translation function that handles the translation logic
  * @param {string} text Text to translate
  * @param {string} lang Target language code
@@ -515,6 +560,8 @@ async function translateInner(text, lang, provider) {
             return await chunkedTranslate(text, lang, translateProviderBing, 1000);
         case 'yandex':
             return await translateProviderYandex(text, lang);
+        case 'connection_profile':
+            return await translateProviderConnectionProfile(text, lang);
         default:
             console.error('Unknown translation provider', provider);
             return text;
@@ -764,6 +811,19 @@ export async function init() {
     });
 
     loadSettings();
+
+    try {
+        ConnectionManagerRequestService.handleDropdown(
+            '#translation_connection_profile',
+            extension_settings.translate.connection_profile,
+            (profile) => {
+                extension_settings.translate.connection_profile = profile?.id ?? '';
+                saveSettingsDebounced();
+            },
+        );
+    } catch (error) {
+        console.warn('Connection Manager not available for Translate extension:', error);
+    }
 
     eventSource.makeFirst(event_types.CHARACTER_MESSAGE_RENDERED, handleIncomingMessage);
     eventSource.makeFirst(event_types.USER_MESSAGE_RENDERED, handleOutgoingMessage);

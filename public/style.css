@@ -5968,6 +5968,20 @@ body:not(.movingUI) .drawer-content.maximized {
     font-weight: 400;
 }
 
+.mes_model {
+    font-size: calc(var(--mainFontSize) * 0.7);
+    font-weight: 400;
+    opacity: 0.7;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mes_model:empty {
+    display: none;
+}
+
 .lastInContext {
     border-top: 3px dotted var(--SmartThemeQuoteColor) !important;
 }

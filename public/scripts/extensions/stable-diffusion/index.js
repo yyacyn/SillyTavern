@@ -3771,6 +3771,116 @@ async function generatePrompt(quietPrompt, generationType) {
 }
 
 /**
+ * Dispatches a raw image generation request to the currently configured SD source.
+ * @param {string} prompt Unprefixed prompt
+ * @param {string} prefixedPrompt Prefixed prompt
+ * @param {string} negativePrompt Negative prompt
+ * @param {AbortSignal} signal Abort signal
+ * @param {object} [refineArgs] Additional refinement args (e.g. referenceImages)
+ * @returns {Promise<{format: string, data: string}>}
+ */
+async function requestRawImageGeneration(prompt, prefixedPrompt, negativePrompt, signal, refineArgs = null) {
+    let result = { format: '', data: '' };
+    switch (extension_settings.sd.source) {
+        case sources.extras:
+            result = await generateExtrasImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.horde:
+            result = await generateHordeImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.vlad:
+            result = await generateAutoImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.drawthings:
+            result = await generateDrawthingsImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.auto:
+            result = await generateAutoImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.sdcpp:
+            result = await generateSdcppImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.novel:
+            result = await generateNovelImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.openai:
+            result = await generateOpenAiImage(prefixedPrompt, signal);
+            break;
+        case sources.custom:
+            result = await generateCustomOpenAiImage(prefixedPrompt, signal);
+            break;
+        case sources.aimlapi:
+            result = await generateAimlapiImage(prefixedPrompt, signal);
+            break;
+        case sources.comfy:
+            switch (extension_settings.sd.comfy_type) {
+                case comfyTypes.runpod_serverless:
+                    result = await generateComfyRunPodImage(prefixedPrompt, negativePrompt, signal);
+                    break;
+                case comfyTypes.standard:
+                    result = await generateComfyImage(prefixedPrompt, negativePrompt, signal);
+                    break;
+                default:
+                    throw new Error('Unknown comfyUI server type.');
+            }
+            break;
+        case sources.togetherai:
+            result = await generateTogetherAIImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.pollinations:
+            result = await generatePollinationsImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.stability:
+            result = await generateStabilityImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.huggingface:
+            result = await generateHuggingFaceImage(prefixedPrompt, signal);
+            break;
+        case sources.hf_space: {
+            const isHfEdit = isHfSpaceEditActive();
+            result = await generateHfSpaceImage(isHfEdit ? prompt : prefixedPrompt, negativePrompt, signal, refineArgs?.referenceImages);
+            break;
+        }
+        case sources.chutes:
+            result = await generateChutesImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.electronhub:
+            result = await generateElectronHubImage(prefixedPrompt, signal);
+            break;
+        case sources.nanogpt:
+            result = await generateNanoGPTImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.bfl:
+            result = await generateBflImage(prefixedPrompt, signal);
+            break;
+        case sources.falai:
+            result = await generateFalaiImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.xai:
+            result = await generateXAIImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.google:
+            result = await generateGoogleImage(prefixedPrompt, negativePrompt, signal);
+            break;
+        case sources.zai:
+            result = await generateZaiImage(prefixedPrompt, signal);
+            break;
+        case sources.openrouter:
+            result = await generateOpenRouterImage(prefixedPrompt, signal);
+            break;
+        case sources.workersai:
+            result = await generateWorkersAIImage(prefixedPrompt, negativePrompt, signal);
+            break;
+    }
+
+    if (!result.data) {
+        throw new Error('Endpoint did not return image data.');
+    }
+
+    return result;
+}
+
+/**
  * Sends a request to image generation endpoint and processes the result.
  * @param {number} generationType Type of image generation
  * @param {string} prompt Prompt to be used for image generation
@@ -3804,101 +3914,7 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
     const currentChatId = getCurrentChatId();
 
     try {
-        switch (extension_settings.sd.source) {
-            case sources.extras:
-                result = await generateExtrasImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.horde:
-                result = await generateHordeImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.vlad:
-                result = await generateAutoImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.drawthings:
-                result = await generateDrawthingsImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.auto:
-                result = await generateAutoImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.sdcpp:
-                result = await generateSdcppImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.novel:
-                result = await generateNovelImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.openai:
-                result = await generateOpenAiImage(prefixedPrompt, signal);
-                break;
-            case sources.custom:
-                result = await generateCustomOpenAiImage(prefixedPrompt, signal);
-                break;
-            case sources.aimlapi:
-                result = await generateAimlapiImage(prefixedPrompt, signal);
-                break;
-            case sources.comfy:
-                switch (extension_settings.sd.comfy_type) {
-                    case comfyTypes.runpod_serverless:
-                        result = await generateComfyRunPodImage(prefixedPrompt, negativePrompt, signal);
-                        break;
-                    case comfyTypes.standard:
-                        result = await generateComfyImage(prefixedPrompt, negativePrompt, signal);
-                        break;
-                    default:
-                        throw new Error('Unknown comfyUI server type.');
-                }
-                break;
-            case sources.togetherai:
-                result = await generateTogetherAIImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.pollinations:
-                result = await generatePollinationsImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.stability:
-                result = await generateStabilityImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.huggingface:
-                result = await generateHuggingFaceImage(prefixedPrompt, signal);
-                break;
-            case sources.hf_space: {
-                const isHfEdit = isHfSpaceEditActive();
-                result = await generateHfSpaceImage(isHfEdit ? prompt : prefixedPrompt, negativePrompt, signal, refineArgs?.referenceImages);
-                break;
-            }
-            case sources.chutes:
-                result = await generateChutesImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.electronhub:
-                result = await generateElectronHubImage(prefixedPrompt, signal);
-                break;
-            case sources.nanogpt:
-                result = await generateNanoGPTImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.bfl:
-                result = await generateBflImage(prefixedPrompt, signal);
-                break;
-            case sources.falai:
-                result = await generateFalaiImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.xai:
-                result = await generateXAIImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.google:
-                result = await generateGoogleImage(prefixedPrompt, negativePrompt, signal);
-                break;
-            case sources.zai:
-                result = await generateZaiImage(prefixedPrompt, signal);
-                break;
-            case sources.openrouter:
-                result = await generateOpenRouterImage(prefixedPrompt, signal);
-                break;
-            case sources.workersai:
-                result = await generateWorkersAIImage(prefixedPrompt, negativePrompt, signal);
-                break;
-        }
-
-        if (!result.data) {
-            throw new Error('Endpoint did not return image data.');
-        }
+        result = await requestRawImageGeneration(prompt, prefixedPrompt, negativePrompt, signal, refineArgs);
     } catch (err) {
         // Check if this was an intentional abort by user
         if (signal?.aborted) {
@@ -5629,6 +5645,10 @@ async function addSDGenButtons() {
     $('#sd_dropdown [id]').on('click', function () {
         dropdown.fadeOut(animation_duration);
         const id = $(this).attr('id');
+        if (id === 'sd_character_sheet') {
+            openCharacterSheetGenerator();
+            return;
+        }
         const idParamMap = {
             'sd_you': 'you',
             'sd_face': 'face',
@@ -6063,10 +6083,619 @@ function registerFunctionTool() {
     });
 }
 
+const CHARACTER_SHEET_VIEW_GROUPS = [
+    {
+        id: 'four_panel_gray',
+        title: '4-Panel Studio Gray (3:2)',
+        views: [
+            { id: 'panel_1', label: '1) Large portrait close-up (left ~34%)', prompt: 'Large portrait close-up (left ~34% width): chest-up three-quarter / front beauty shot highlighting facial bone structure, eyes, hair texture, and expression.' },
+            { id: 'panel_2', label: '2) Full-body front view', prompt: 'Full-body front view: complete head to shoes, relaxed natural stance.' },
+            { id: 'panel_3', label: '3) Full-body side profile (facing left)', prompt: 'Full-body side profile facing left: consistent height and silhouette.' },
+            { id: 'panel_4', label: '4) Full-body back view', prompt: 'Full-body back view: full back hair and outfit details, facing away from camera.' },
+        ],
+    },
+];
+
+/**
+ * Loads an image from a data URL into an HTMLImageElement.
+ * @param {string} dataUrl
+ * @returns {Promise<HTMLImageElement>}
+ */
+function loadImageElement(dataUrl) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = (err) => reject(err);
+        img.src = dataUrl;
+    });
+}
+
+/**
+ * Stitches generated character sheet view tiles into a single PNG image via HTML5 canvas.
+ * @param {Array<{label: string, format: string, data: string}>} tiles
+ * @param {object} [options]
+ * @param {string|number} [options.columns='auto']
+ * @param {boolean} [options.showLabels=true]
+ * @returns {Promise<{dataUrl: string, base64: string, width: number, height: number}>}
+ */
+async function stitchCharacterSheetCanvas(tiles, { columns = 'auto', showLabels = true } = {}) {
+    if (!tiles.length) {
+        throw new Error('No generated views to stitch.');
+    }
+
+    const loaded = [];
+    for (const tile of tiles) {
+        const mime = tile.format === 'jpg' ? 'jpeg' : (tile.format || 'png');
+        const img = await loadImageElement(`data:image/${mime};base64,${tile.data}`);
+        loaded.push({ label: tile.label, img });
+    }
+
+    const count = loaded.length;
+    let cols = Number(columns);
+    if (!Number.isFinite(cols) || cols < 1) {
+        if (count === 1) cols = 1;
+        else if (count <= 4) cols = 2;
+        else if (count <= 6) cols = 3;
+        else cols = 4;
+    }
+    cols = Math.min(cols, count);
+    const rows = Math.ceil(count / cols);
+
+    const firstImg = loaded[0].img;
+    const aspect = firstImg.naturalHeight / (firstImg.naturalWidth || 1);
+    const cellW = Math.min(768, firstImg.naturalWidth || 768);
+    const cellH = Math.max(128, Math.round(cellW * aspect));
+    const pad = 16;
+    const labelH = showLabels ? 36 : 0;
+
+    const canvasW = pad + cols * (cellW + pad);
+    const canvasH = pad + rows * (cellH + labelH + pad);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    ctx.fillStyle = '#141418';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    loaded.forEach((entry, index) => {
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        const x = pad + col * (cellW + pad);
+        const y = pad + row * (cellH + labelH + pad);
+
+        // Draw cell frame
+        ctx.fillStyle = '#1e1e24';
+        ctx.fillRect(x, y, cellW, cellH + labelH);
+
+        // Fit image preserving aspect ratio (contain inside cellW x cellH)
+        const imgW = entry.img.naturalWidth || cellW;
+        const imgH = entry.img.naturalHeight || cellH;
+        const scale = Math.min(cellW / imgW, cellH / imgH);
+        const drawW = imgW * scale;
+        const drawH = imgH * scale;
+        const drawX = x + (cellW - drawW) / 2;
+        const drawY = y + (cellH - drawH) / 2;
+        ctx.drawImage(entry.img, drawX, drawY, drawW, drawH);
+
+        if (showLabels) {
+            ctx.fillStyle = '#18181f';
+            ctx.fillRect(x, y + cellH, cellW, labelH);
+            ctx.fillStyle = '#e8e8ee';
+            ctx.font = '600 18px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(entry.label, x + cellW / 2, y + cellH + labelH / 2, cellW - 16);
+        }
+    });
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+    return { dataUrl, base64, width: canvasW, height: canvasH };
+}
+
+/**
+ * Opens the Character Sheet Generator popup.
+ */
+async function openCharacterSheetGenerator() {
+    if (!isValidState()) {
+        toastr.warning('Image generation is not available. Check your settings and try again.');
+        return;
+    }
+
+    ensureSelectionExists('sampler', '#sd_sampler');
+    ensureSelectionExists('model', '#sd_model');
+
+    const context = getContext();
+    const characterName = context.groupId
+        ? context.groups[Object.keys(context.groups).filter(x => context.groups[x].id === context.groupId)[0]]?.id?.toString()
+        : context.characters[context.characterId]?.name;
+
+    const showReferencePicker = isHfSpaceEditActive();
+    const defaultAvatarUrl = showReferencePicker ? getCharacterAvatarUrl() : '';
+    const selectedReferenceImages = defaultAvatarUrl ? [defaultAvatarUrl] : [];
+
+    const selectedViewIds = new Set(
+        CHARACTER_SHEET_VIEW_GROUPS.flatMap(g => g.views.map(v => v.id)),
+    );
+
+    const root = document.createElement('div');
+    root.className = 'sd_charsheet_popup';
+
+    const title = document.createElement('h3');
+    title.textContent = t`Character Sheet Generator`;
+    root.appendChild(title);
+
+    if (showReferencePicker) {
+        const refSection = createRefineReferenceSection(selectedReferenceImages, defaultAvatarUrl);
+        root.appendChild(refSection);
+    }
+
+    // Character description / base prompt
+    const promptBlock = document.createElement('div');
+    promptBlock.className = 'sd_charsheet_field';
+    const promptLabel = document.createElement('label');
+    promptLabel.textContent = showReferencePicker
+        ? t`Extra character / outfit notes (optional)`
+        : t`Character description / base prompt`;
+    const promptInput = document.createElement('textarea');
+    promptInput.className = 'text_pole';
+    promptInput.rows = 2;
+    promptInput.value = getCharacterPrefix() || '';
+    promptInput.placeholder = showReferencePicker
+        ? t`e.g. wearing a black dress, neutral expression...`
+        : t`e.g. 1girl, silver hair, pink eyes, white sundress...`;
+    promptBlock.append(promptLabel, promptInput);
+    root.appendChild(promptBlock);
+
+    // View groups checklist
+    const viewsHeader = document.createElement('div');
+    viewsHeader.className = 'sd_charsheet_views_header';
+    const viewsCountEl = document.createElement('span');
+    viewsCountEl.className = 'sd_charsheet_count';
+    const selectAllBtn = document.createElement('button');
+    selectAllBtn.type = 'button';
+    selectAllBtn.className = 'menu_button';
+    selectAllBtn.textContent = t`Select all`;
+    const selectNoneBtn = document.createElement('button');
+    selectNoneBtn.type = 'button';
+    selectNoneBtn.className = 'menu_button';
+    selectNoneBtn.textContent = t`Clear all`;
+    const headerBtns = document.createElement('div');
+    headerBtns.className = 'flex-container gap5px';
+    headerBtns.append(selectAllBtn, selectNoneBtn);
+    viewsHeader.append(viewsCountEl, headerBtns);
+    root.appendChild(viewsHeader);
+
+    const groupsContainer = document.createElement('div');
+    groupsContainer.className = 'sd_charsheet_groups';
+    /** @type {Map<string, HTMLInputElement>} */
+    const checkboxMap = new Map();
+
+    const updateSelectedCount = () => {
+        viewsCountEl.textContent = t`Selected views: ${selectedViewIds.size}`;
+    };
+
+    for (const group of CHARACTER_SHEET_VIEW_GROUPS) {
+        const groupEl = document.createElement('div');
+        groupEl.className = 'sd_charsheet_group';
+
+        const groupHead = document.createElement('div');
+        groupHead.className = 'sd_charsheet_group_head';
+        const groupTitle = document.createElement('span');
+        groupTitle.className = 'sd_charsheet_group_title';
+        groupTitle.textContent = group.title;
+
+        const groupToggle = document.createElement('button');
+        groupToggle.type = 'button';
+        groupToggle.className = 'menu_button sd_charsheet_group_toggle';
+        groupToggle.textContent = t`Toggle group`;
+        groupToggle.addEventListener('click', () => {
+            const allChecked = group.views.every(v => selectedViewIds.has(v.id));
+            for (const v of group.views) {
+                const cb = checkboxMap.get(v.id);
+                if (allChecked) {
+                    selectedViewIds.delete(v.id);
+                    if (cb) cb.checked = false;
+                } else {
+                    selectedViewIds.add(v.id);
+                    if (cb) cb.checked = true;
+                }
+            }
+            updateSelectedCount();
+        });
+        groupHead.append(groupTitle, groupToggle);
+        groupEl.appendChild(groupHead);
+
+        const chipsWrap = document.createElement('div');
+        chipsWrap.className = 'sd_charsheet_chips';
+
+        for (const view of group.views) {
+            const chip = document.createElement('label');
+            chip.className = 'sd_charsheet_chip';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = selectedViewIds.has(view.id);
+            cb.addEventListener('change', () => {
+                if (cb.checked) selectedViewIds.add(view.id);
+                else selectedViewIds.delete(view.id);
+                updateSelectedCount();
+            });
+            checkboxMap.set(view.id, cb);
+            const span = document.createElement('span');
+            span.textContent = view.label;
+            chip.append(cb, span);
+            chipsWrap.appendChild(chip);
+        }
+
+        groupEl.appendChild(chipsWrap);
+        groupsContainer.appendChild(groupEl);
+    }
+
+    selectAllBtn.addEventListener('click', () => {
+        for (const [id, cb] of checkboxMap.entries()) {
+            selectedViewIds.add(id);
+            cb.checked = true;
+        }
+        updateSelectedCount();
+    });
+    selectNoneBtn.addEventListener('click', () => {
+        selectedViewIds.clear();
+        for (const cb of checkboxMap.values()) {
+            cb.checked = false;
+        }
+        updateSelectedCount();
+    });
+    updateSelectedCount();
+    root.appendChild(groupsContainer);
+
+    // Options row
+    const optionsRow = document.createElement('div');
+    optionsRow.className = 'sd_charsheet_options';
+
+    const modeLabel = document.createElement('label');
+    modeLabel.textContent = t`Mode: `;
+    const modeSelect = document.createElement('select');
+    modeSelect.className = 'text_pole sd_charsheet_cols';
+    for (const [val, text] of [
+        ['single', t`Single request (1 image)`],
+        ['per_group', t`Per group (stitched)`],
+        ['per_view', t`Per view (stitched)`],
+    ]) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = text;
+        modeSelect.appendChild(opt);
+    }
+    modeLabel.appendChild(modeSelect);
+
+    const colLabel = document.createElement('label');
+    colLabel.textContent = t`Columns: `;
+    const colSelect = document.createElement('select');
+    colSelect.className = 'text_pole sd_charsheet_cols';
+    for (const [val, text] of [['auto', 'Auto'], ['2', '2'], ['3', '3'], ['4', '4'], ['6', '6']]) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = text;
+        colSelect.appendChild(opt);
+    }
+    colLabel.appendChild(colSelect);
+
+    const labelsLabel = document.createElement('label');
+    labelsLabel.className = 'checkbox_label';
+    const labelsCheck = document.createElement('input');
+    labelsCheck.type = 'checkbox';
+    labelsCheck.checked = true;
+    const labelsSpan = document.createElement('span');
+    labelsSpan.textContent = t`Show view labels on sheet`;
+    labelsLabel.append(labelsCheck, labelsSpan);
+
+    const postLabel = document.createElement('label');
+    postLabel.className = 'checkbox_label';
+    const postCheck = document.createElement('input');
+    postCheck.type = 'checkbox';
+    postCheck.checked = true;
+    const postSpan = document.createElement('span');
+    postSpan.textContent = t`Post sheet to chat`;
+    postLabel.append(postCheck, postSpan);
+
+    const syncStitchOptionsVisibility = () => {
+        const isStitched = modeSelect.value !== 'single';
+        colLabel.style.display = isStitched ? '' : 'none';
+        labelsLabel.style.display = isStitched ? '' : 'none';
+    };
+    modeSelect.addEventListener('change', syncStitchOptionsVisibility);
+    syncStitchOptionsVisibility();
+
+    optionsRow.append(modeLabel, colLabel, labelsLabel, postLabel);
+    root.appendChild(optionsRow);
+
+    // Action bar + progress
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'sd_charsheet_actions';
+    const generateBtn = document.createElement('button');
+    generateBtn.type = 'button';
+    generateBtn.className = 'menu_button menu_button_icon';
+    generateBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>${t`Generate Sheet`}</span>`;
+
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'menu_button menu_button_icon';
+    stopBtn.style.display = 'none';
+    stopBtn.innerHTML = `<i class="fa-solid fa-stop"></i><span>${t`Stop`}</span>`;
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'menu_button menu_button_icon';
+    saveBtn.style.display = 'none';
+    saveBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>${t`Save to Gallery`}</span>`;
+
+    const downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button';
+    downloadBtn.className = 'menu_button menu_button_icon';
+    downloadBtn.style.display = 'none';
+    downloadBtn.innerHTML = `<i class="fa-solid fa-download"></i><span>${t`Download PNG`}</span>`;
+
+    actionsRow.append(generateBtn, stopBtn, saveBtn, downloadBtn);
+    root.appendChild(actionsRow);
+
+    const statusEl = document.createElement('div');
+    statusEl.className = 'sd_charsheet_status';
+    root.appendChild(statusEl);
+
+    const previewWrap = document.createElement('div');
+    previewWrap.className = 'sd_charsheet_preview';
+    previewWrap.style.display = 'none';
+    const previewImg = document.createElement('img');
+    previewImg.alt = t`Generated character sheet`;
+    previewWrap.appendChild(previewImg);
+    root.appendChild(previewWrap);
+
+    /** @type {AbortController|null} */
+    let activeAbort = null;
+    /** @type {Array<{label: string, format: string, data: string}>} */
+    let generatedTiles = [];
+    /** @type {{dataUrl: string, base64: string, width: number, height: number}|null} */
+    let currentSheet = null;
+
+    const refreshSheetPreview = async () => {
+        if (!generatedTiles.length) {
+            currentSheet = null;
+            previewWrap.style.display = 'none';
+            saveBtn.style.display = 'none';
+            downloadBtn.style.display = 'none';
+            return;
+        }
+        currentSheet = await stitchCharacterSheetCanvas(generatedTiles, {
+            columns: colSelect.value,
+            showLabels: labelsCheck.checked,
+        });
+        previewImg.src = currentSheet.dataUrl;
+        previewWrap.style.display = 'block';
+        saveBtn.style.display = '';
+        downloadBtn.style.display = '';
+    };
+
+    colSelect.addEventListener('change', () => { void refreshSheetPreview(); });
+    labelsCheck.addEventListener('change', () => { void refreshSheetPreview(); });
+
+    const saveCurrentSheet = async (postToChat) => {
+        if (!currentSheet) return '';
+        const baseName = characterName ? `${characterName}_sheet_${humanizedDateTime()}` : `character_sheet_${humanizedDateTime()}`;
+        const savedPath = await saveBase64AsFile(currentSheet.base64, characterName || '', baseName, 'png');
+        if (postToChat) {
+            const summaryPrompt = `Character Sheet (${generatedTiles.map(x => x.label).join(', ')})`;
+            await sendMessage(summaryPrompt, savedPath, generationMode.CHARACTER, '', initiators.wand, summaryPrompt, 'png');
+        }
+        toastr.success(t`Character sheet saved to gallery.`, t`Character Sheet`);
+        return savedPath;
+    };
+
+    saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        try {
+            await saveCurrentSheet(postCheck.checked);
+        } catch (err) {
+            console.error('Failed to save character sheet:', err);
+            toastr.error(String(err), t`Character Sheet`);
+        } finally {
+            saveBtn.disabled = false;
+        }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+        if (!currentSheet) return;
+        const a = document.createElement('a');
+        a.href = currentSheet.dataUrl;
+        a.download = `${characterName || 'character'}_sheet.png`;
+        a.click();
+    });
+
+    stopBtn.addEventListener('click', () => {
+        activeAbort?.abort('Stopped by user');
+    });
+
+    generateBtn.addEventListener('click', async () => {
+        const selectedViews = CHARACTER_SHEET_VIEW_GROUPS
+            .flatMap(g => g.views)
+            .filter(v => selectedViewIds.has(v.id));
+
+        if (!selectedViews.length) {
+            toastr.warning(t`Select at least one view.`, t`Character Sheet`);
+            return;
+        }
+
+        activeAbort = new AbortController();
+        generatedTiles = [];
+        currentSheet = null;
+        previewWrap.style.display = 'none';
+        saveBtn.style.display = 'none';
+        downloadBtn.style.display = 'none';
+        generateBtn.disabled = true;
+        stopBtn.style.display = '';
+
+        const extraNotes = promptInput.value.trim();
+        const isHfEdit = isHfSpaceEditActive();
+        const negativePrompt = substituteParams(combinePrefixes(extension_settings.sd.negative_prompt, getCharacterNegativePrefix()));
+        const refineArgs = showReferencePicker ? { referenceImages: [...selectedReferenceImages] } : null;
+        const mode = modeSelect.value;
+
+        let failedCount = 0;
+
+        try {
+            if (mode === 'single') {
+                statusEl.textContent = t`Generating 4-Panel Studio Gray character sheet (${selectedViews.length} panels in 1 request)...`;
+                const panelLines = selectedViews.map((v, idx) => `${idx + 1}) ${v.prompt}`).join('\n');
+                const specLines = [];
+                if (isHfEdit && selectedReferenceImages.length > 0) {
+                    specLines.push('- Match the exact character from the attached reference image: preserve the same identity, face structure, age, ethnicity, body proportions, hairstyle, skin texture, outfit, colors, accessories, and shoes.');
+                }
+                if (extraNotes) {
+                    specLines.push(`- ${extraNotes}`);
+                }
+                if (!specLines.length) {
+                    specLines.push('- Keep the character consistent across every panel, preserving natural proportions, hairstyle, outfit, and details.');
+                }
+
+                const rawPrompt = [
+                    'Create a landscape 3:2 four-panel gray-studio character casting sheet. Clean high-end fashion lookbook / apparel catalog studio photography, soft even studio lighting, authentic natural skin texture without plastic airbrushing. Clean neutral light-gray seamless studio backdrop.',
+                    '[Character Specification]',
+                    ...specLines,
+                    `[${selectedViews.length === 4 ? 'Four Panels Left to Right' : 'Panels Left to Right'} (Zero Text)]`,
+                    panelLines,
+                    '[Strict Constraints]',
+                    '- Same person, same hairstyle, same outfit and shoes in all panels; all full-body views equal height.',
+                    '- Absolutely NO text, labels, watermarks, logos, borders, or frames; no handheld props, no second person.',
+                    '- Preserve the exact art style and identity of the reference image if provided.',
+                ].join('\n');
+                const prefixedPrompt = substituteParams(combinePrefixes(extension_settings.sd.prompt_prefix, rawPrompt, '{prompt}'));
+
+                const res = await requestRawImageGeneration(rawPrompt, prefixedPrompt, negativePrompt, activeAbort.signal, refineArgs);
+                const mime = res.format === 'jpg' ? 'jpeg' : (res.format || 'png');
+                const dataUrl = `data:image/${mime};base64,${res.data}`;
+                const img = await loadImageElement(dataUrl);
+                generatedTiles = [{ label: 'Character Sheet', format: res.format || 'png', data: res.data }];
+                currentSheet = { dataUrl, base64: res.data, width: img.naturalWidth, height: img.naturalHeight };
+                previewImg.src = dataUrl;
+                previewWrap.style.display = 'block';
+                saveBtn.style.display = '';
+                downloadBtn.style.display = '';
+
+                statusEl.textContent = t`Done! Saving character sheet (${currentSheet.width}×${currentSheet.height})...`;
+                await saveCurrentSheet(postCheck.checked);
+                statusEl.textContent = t`Done! Character sheet (${currentSheet.width}×${currentSheet.height}) generated in 1 request and saved.`;
+            } else if (mode === 'per_group') {
+                const activeGroups = CHARACTER_SHEET_VIEW_GROUPS
+                    .map(g => ({ title: g.title, views: g.views.filter(v => selectedViewIds.has(v.id)) }))
+                    .filter(g => g.views.length > 0);
+
+                for (let i = 0; i < activeGroups.length; i++) {
+                    if (activeAbort.signal.aborted) break;
+                    const group = activeGroups[i];
+                    statusEl.textContent = t`Generating ${i + 1} / ${activeGroups.length}: ${group.title}...`;
+
+                    const viewList = group.views.map(v => v.label).join(', ');
+                    const groupDesc = `character reference sheet strip on a plain solid neutral studio background with even flat lighting showing these views side by side: ${viewList}`;
+                    const rawPrompt = isHfEdit
+                        ? `Edit this image: keep the exact same character identity, outfit, hair, and art style from the reference image, and create a ${groupDesc}${extraNotes ? `. ${extraNotes}` : ''}.`
+                        : `${extraNotes ? `${extraNotes}, ` : ''}${groupDesc}`;
+                    const prefixedPrompt = substituteParams(combinePrefixes(extension_settings.sd.prompt_prefix, rawPrompt, '{prompt}'));
+
+                    try {
+                        const res = await requestRawImageGeneration(rawPrompt, prefixedPrompt, negativePrompt, activeAbort.signal, refineArgs);
+                        generatedTiles.push({ label: group.title, format: res.format || 'png', data: res.data });
+                        await refreshSheetPreview();
+                    } catch (err) {
+                        if (activeAbort.signal.aborted) break;
+                        failedCount++;
+                        console.error(`Character sheet group "${group.title}" failed:`, err);
+                        toastr.error(`${group.title}: ${err?.message || err}`, t`Character Sheet`);
+                        statusEl.textContent = t`Stopped on "${group.title}" (${generatedTiles.length} / ${activeGroups.length} generated).`;
+                        break;
+                    }
+                }
+
+                if (generatedTiles.length > 0 && !activeAbort.signal.aborted && failedCount === 0) {
+                    statusEl.textContent = t`Done! Saving stitched sheet (${currentSheet.width}×${currentSheet.height} PNG)...`;
+                    await saveCurrentSheet(postCheck.checked);
+                    statusEl.textContent = t`Done! ${generatedTiles.length} groups stitched into one ${currentSheet.width}×${currentSheet.height} PNG and saved.`;
+                } else if (activeAbort.signal.aborted) {
+                    statusEl.textContent = t`Stopped (${generatedTiles.length} / ${activeGroups.length} groups generated). You can still save or download the partial sheet.`;
+                }
+            } else {
+                for (let i = 0; i < selectedViews.length; i++) {
+                    if (activeAbort.signal.aborted) break;
+                    const view = selectedViews[i];
+                    statusEl.textContent = t`Generating ${i + 1} / ${selectedViews.length}: ${view.label}...`;
+
+                    const rawPrompt = isHfEdit
+                        ? `Edit this image: keep the exact same character identity, outfit, hair, and art style from the reference image, and show the character in ${view.prompt}${extraNotes ? `. ${extraNotes}` : ''}.`
+                        : `${extraNotes ? `${extraNotes}, ` : ''}${view.prompt}`;
+                    const prefixedPrompt = substituteParams(combinePrefixes(extension_settings.sd.prompt_prefix, rawPrompt, '{prompt}'));
+
+                    try {
+                        const res = await requestRawImageGeneration(rawPrompt, prefixedPrompt, negativePrompt, activeAbort.signal, refineArgs);
+                        generatedTiles.push({ label: view.label, format: res.format || 'png', data: res.data });
+                        await refreshSheetPreview();
+                    } catch (err) {
+                        if (activeAbort.signal.aborted) break;
+                        failedCount++;
+                        console.error(`Character sheet view "${view.label}" failed:`, err);
+                        toastr.error(`${view.label}: ${err?.message || err}`, t`Character Sheet`);
+                        statusEl.textContent = t`Stopped on "${view.label}" (${generatedTiles.length} / ${selectedViews.length} generated).`;
+                        break;
+                    }
+                }
+
+                if (generatedTiles.length > 0 && !activeAbort.signal.aborted && failedCount === 0) {
+                    statusEl.textContent = t`Done! Generated ${generatedTiles.length} views (${currentSheet.width}×${currentSheet.height} PNG). Saving...`;
+                    await saveCurrentSheet(postCheck.checked);
+                    statusEl.textContent = t`Done! ${generatedTiles.length} views stitched into one ${currentSheet.width}×${currentSheet.height} PNG and saved.`;
+                } else if (activeAbort.signal.aborted) {
+                    statusEl.textContent = t`Stopped (${generatedTiles.length} / ${selectedViews.length} views generated). You can still save or download the partial sheet.`;
+                }
+            }
+        } catch (err) {
+            if (!activeAbort.signal.aborted) {
+                console.error('Character sheet generation failed:', err);
+                toastr.error(String(err?.message || err), t`Character Sheet`);
+                statusEl.textContent = t`Generation failed: ${err?.message || err}`;
+            }
+        } finally {
+            generateBtn.disabled = false;
+            stopBtn.style.display = 'none';
+            activeAbort = null;
+        }
+    });
+
+    const popup = new Popup(root, POPUP_TYPE.TEXT, null, {
+        wide: true,
+        large: true,
+        allowVerticalScrolling: true,
+        okButton: t`Close`,
+        onClose: () => {
+            activeAbort?.abort('Popup closed');
+        },
+    });
+    await popup.show();
+}
+
 export async function init() {
     await addSDGenButtons();
 
     const getSelectEnumProvider = (id, text) => () => Array.from(document.querySelectorAll(`#${id} > [value]`)).map(x => new SlashCommandEnumValue(x.getAttribute('value'), text ? x.textContent : null));
+
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'charsheet',
+        helpString: 'Open the Character Sheet Generator to generate multiple character views stitched into a single image.',
+        callback: async () => {
+            await openCharacterSheetGenerator();
+            return '';
+        },
+    }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'imagine',
