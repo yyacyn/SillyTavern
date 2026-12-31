@@ -77,6 +77,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
       const stem = path.basename(file, path.extname(file));
       try {
         const buf = fs.readFileSync(fullPath);
+        const fileMtime = fs.statSync(fullPath).mtime;
         const card = decodePngCard(buf);
         const name = card?.name || stem;
         const avatarRel = copyAsset(fullPath, path.join('avatars', `${safeSlug(stem)}.png`));
@@ -95,6 +96,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             systemPrompt: card?.system_prompt ?? '',
             creatorNotes: card?.creator_notes ?? '',
             extraJson: JSON.stringify(card?.extra ?? {}),
+            createdAt: fileMtime,
           },
           update: {
             name,
@@ -107,6 +109,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             systemPrompt: card?.system_prompt ?? '',
             creatorNotes: card?.creator_notes ?? '',
             extraJson: JSON.stringify(card?.extra ?? {}),
+            createdAt: fileMtime,
           },
         });
 

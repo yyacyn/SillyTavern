@@ -24,16 +24,19 @@
     onOpenNewGroup: () => void;
   } = $props();
 
+  type SortMode = 'chatted' | 'added' | 'az' | 'za' | 'chats';
   let searchInput: HTMLInputElement | undefined = $state();
-  let sortBy = $state<'recent' | 'az' | 'za' | 'chats'>(
-    (localStorage.getItem('st_char_sort') as 'recent' | 'az' | 'za' | 'chats') || 'recent',
+  let sortBy = $state<SortMode>(
+    (['chatted', 'added', 'az', 'za', 'chats'].includes(localStorage.getItem('st_char_sort') || '')
+      ? (localStorage.getItem('st_char_sort') as SortMode)
+      : 'chatted'),
   );
 
   export function focusSearch() {
     searchInput?.focus();
   }
 
-  function setSort(val: 'recent' | 'az' | 'za' | 'chats') {
+  function setSort(val: SortMode) {
     sortBy = val;
     localStorage.setItem('st_char_sort', val);
   }
@@ -52,7 +55,14 @@
     if (sortBy === 'chats') {
       return base.sort((a, b) => (b._count?.chatMembers ?? 0) - (a._count?.chatMembers ?? 0) || a.name.localeCompare(b.name));
     }
-    // recent
+    if (sortBy === 'added') {
+      return base.sort((a, b) => {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta || a.name.localeCompare(b.name);
+      });
+    }
+    // chatted
     return base.sort((a, b) => {
       const ta = a.lastChatAt ? new Date(a.lastChatAt).getTime() : 0;
       const tb = b.lastChatAt ? new Date(b.lastChatAt).getTime() : 0;
@@ -118,11 +128,12 @@
       </div>
       <select
         value={sortBy}
-        onchange={(e) => setSort(e.currentTarget.value as 'recent' | 'az' | 'za' | 'chats')}
+        onchange={(e) => setSort(e.currentTarget.value as SortMode)}
         aria-label="Sort characters"
         class="bg-transparent text-[11.5px] text-text-sec hover:text-text outline-none cursor-pointer"
       >
-        <option value="recent" class="bg-card text-text">Recent</option>
+        <option value="chatted" class="bg-card text-text">Chatted</option>
+        <option value="added" class="bg-card text-text">Added</option>
         <option value="az" class="bg-card text-text">A–Z</option>
         <option value="za" class="bg-card text-text">Z–A</option>
         <option value="chats" class="bg-card text-text">Most chats</option>
