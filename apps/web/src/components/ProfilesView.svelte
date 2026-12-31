@@ -38,6 +38,7 @@
   let epName = $state('');
   let epUrl = $state('');
   let epModel = $state('');
+  let epNote = $state('');
   let epSecretRef = $state('');
   let epSlot = $state('api_key_custom');
   let epKey = $state('');
@@ -45,6 +46,13 @@
   let addingNew = $state(false);
   let testingEp = $state(false);
   let testEpResult = $state<{ ok: boolean; latencyMs: number; models: string[]; error?: string } | null>(null);
+  let modelSearch = $state('');
+
+  let filteredTestModels = $derived(
+    modelSearch.trim()
+      ? (testEpResult?.models ?? []).filter((m) => m.toLowerCase().includes(modelSearch.trim().toLowerCase()))
+      : (testEpResult?.models ?? []),
+  );
 
   function baseSlotOf(ref: string): string {
     const sep = ref.indexOf('::');
@@ -85,11 +93,13 @@
     epName = p.name;
     epUrl = p.baseUrl;
     epModel = p.modelId;
+    epNote = p.note ?? '';
     epSecretRef = p.secretKeyName || '';
     epSlot = baseSlotOf(p.secretKeyName || (p.providerType === 'openrouter' ? 'api_key_openrouter' : p.providerType === 'workers_ai' ? 'api_key_workers_ai' : 'api_key_custom'));
     epKey = '';
     epKeyLabel = '';
     testEpResult = null;
+    modelSearch = '';
   }
 
   function startAddProfile() {
@@ -98,16 +108,19 @@
     epName = '';
     epUrl = '';
     epModel = '';
+    epNote = '';
     epSlot = 'api_key_custom';
     epSecretRef = '__new__';
     epKey = '';
     epKeyLabel = '';
     testEpResult = null;
+    modelSearch = '';
   }
 
   async function testEndpoint(profileId?: string) {
     testingEp = true;
     testEpResult = null;
+    modelSearch = '';
     try {
       const res = await api.testProfile({
         profileId,
@@ -137,6 +150,7 @@
         name: epName.trim(),
         baseUrl: epUrl.trim(),
         modelId: epModel.trim(),
+        note: epNote,
         secretKeyName: isNewKey ? epSlot : epSecretRef,
         ...(isNewKey && epKey.trim()
           ? { apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() }
@@ -154,6 +168,7 @@
       name: epName.trim(),
       baseUrl: epUrl.trim(),
       modelId: epModel.trim(),
+      note: epNote,
       ...(isNewKey
         ? (epKey.trim() ? { secretKeyName: epSlot, apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() } : {})
         : { secretKeyName: epSecretRef }),
@@ -285,17 +300,11 @@
             </button>
           </div>
 
-          <datalist id="ep-models-list">
-            {#each testEpResult?.models ?? [] as m (m)}
-              <option value={m}></option>
-            {/each}
-          </datalist>
-
           {#if addingNew}
             <div class="p-3.5 rounded-lg bg-bg border border-hairline space-y-2.5 text-xs">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input bind:value={epName} placeholder="Profile name (e.g. OpenRouter)" class="h-9 px-3 bg-card border border-hairline rounded-lg text-text outline-none" />
-                <input list="ep-models-list" bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <input bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               </div>
               <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               <div class="flex flex-wrap gap-2">
@@ -305,10 +314,32 @@
                 </button>
                 <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
               </div>
+              <textarea bind:value={epNote} rows="2" placeholder="Profile notes (e.g. favorite model IDs)" class="w-full p-2.5 bg-card border border-hairline rounded-lg font-mono text-[11px] text-text-sec outline-none"></textarea>
               {#if testEpResult}
                 <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
                   {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
                 </div>
+                {#if testEpResult.ok && testEpResult.models.length > 0}
+                  <div class="bg-card border border-hairline rounded-lg p-2 space-y-1.5">
+                    <input
+                      type="text"
+                      bind:value={modelSearch}
+                      placeholder="Search {testEpResult.models.length} models…"
+                      class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-md font-mono text-[11px] text-text outline-none focus:border-text-muted"
+                    />
+                    <div class="max-h-40 overflow-y-auto space-y-0.5">
+                      {#each filteredTestModels.slice(0, 120) as m (m)}
+                        <button
+                          type="button"
+                          onclick={() => (epModel = m)}
+                          class="w-full text-left px-2 py-1 rounded font-mono text-[11px] truncate {epModel === m ? 'bg-raised text-text border border-hairline' : 'text-text-sec hover:bg-bg hover:text-text'}"
+                        >
+                          {m}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
               {/if}
             </div>
           {/if}
@@ -339,7 +370,7 @@
                   <div class="px-3 pb-3 pt-2 border-t border-[#292b30] space-y-2.5 text-xs">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input bind:value={epName} placeholder="Name" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-                      <input list="ep-models-list" bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                      <input bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                     </div>
                     <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                     <div class="flex flex-wrap gap-2">
@@ -365,21 +396,34 @@
                         <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                       </div>
                     {/if}
+                    <div class="space-y-1">
+                      <span class="text-[11px] text-text-muted block">Profile notes</span>
+                      <textarea bind:value={epNote} rows="3" placeholder="Notes or favorite model IDs…" class="w-full p-2 bg-bg border border-hairline rounded-lg font-mono text-[11px] text-text-sec leading-relaxed outline-none focus:border-text-muted"></textarea>
+                    </div>
                     {#if testEpResult}
                       <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
                         {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
                       </div>
                       {#if testEpResult.ok && testEpResult.models.length > 0}
-                        <select
-                          value={epModel}
-                          onchange={(e) => (epModel = e.currentTarget.value)}
-                          class="w-full h-8 px-2 bg-bg border border-hairline rounded-lg font-mono text-[11px] text-text outline-none"
-                        >
-                          <option value="">Pick from {testEpResult.models.length} available models…</option>
-                          {#each testEpResult.models as m (m)}
-                            <option value={m}>{m}</option>
-                          {/each}
-                        </select>
+                        <div class="bg-bg border border-hairline rounded-lg p-2 space-y-1.5">
+                          <input
+                            type="text"
+                            bind:value={modelSearch}
+                            placeholder="Search {testEpResult.models.length} models…"
+                            class="w-full h-8 px-2.5 bg-card border border-hairline rounded-md font-mono text-[11px] text-text outline-none focus:border-text-muted"
+                          />
+                          <div class="max-h-40 overflow-y-auto space-y-0.5">
+                            {#each filteredTestModels.slice(0, 120) as m (m)}
+                              <button
+                                type="button"
+                                onclick={() => (epModel = m)}
+                                class="w-full text-left px-2 py-1 rounded font-mono text-[11px] truncate {epModel === m ? 'bg-raised text-text border border-hairline' : 'text-text-sec hover:bg-card hover:text-text'}"
+                              >
+                                {m}
+                              </button>
+                            {/each}
+                          </div>
+                        </div>
                       {/if}
                     {/if}
                   </div>

@@ -412,6 +412,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
               : 'api_key_custom';
         const secretId = String(p?.['secret-id'] ?? p?.secret_id ?? '').trim();
         const secretRef = secretId ? `${secretSlot}::${secretId}` : secretSlot;
+        const note = String(p?.note ?? '').trim();
         await prisma.modelProfile.upsert({
           where: { name },
           create: {
@@ -420,6 +421,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             baseUrl,
             modelId: String(p?.model ?? ''),
             secretKeyName: secretRef,
+            note,
             presetId: defaultPreset.id,
             isActive: name.toLowerCase() === 'colab',
           },
@@ -428,6 +430,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             baseUrl,
             modelId: String(p?.model ?? ''),
             secretKeyName: secretRef,
+            note,
           },
         });
         stats.profiles++;

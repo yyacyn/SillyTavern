@@ -192,6 +192,7 @@ model ModelProfile {
   modelId       String   @default("")
   colabModelKey String?
   modelSpell    String   @default("")
+  note          String   @default("")
   presetId      String?
   isActive      Boolean  @default(false)
   createdAt     DateTime @default(now())

@@ -108,6 +108,7 @@ export interface ModelProfile {
   modelId: string;
   colabModelKey: string | null;
   modelSpell: string;
+  note?: string;
   presetId: string | null;
   isActive: boolean;
   preset: Preset | null;
