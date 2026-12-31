@@ -212,6 +212,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const hint = String(body?.hint ?? '').trim();
   const mode = String(body?.mode ?? 'scenario').toLowerCase();
   const useAvatarEdit = body?.useAvatarEdit !== false;
+  const sourceMessage = String(body?.sourceMessage ?? '').trim();
   if (!chatId) return c.json({ error: 'chatId is required' }, 400);
 
   const chat = await prisma.chat.findUnique({
@@ -233,17 +234,19 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const charName = char?.name || 'Character';
   const userName = defaultPersona?.name || 'User';
 
-  const recentText = [...chat.messages]
-    .reverse()
-    .map((m) => {
-      const content = (m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '')
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .trim();
-      if (!content) return '';
-      return `${m.speakerName || (m.role === 'user' ? userName : charName)}: ${content.slice(0, 1200)}`;
-    })
-    .filter(Boolean)
-    .join('\n\n');
+  const recentText = sourceMessage
+    ? `${charName}: ${sourceMessage.slice(0, 2400)}`
+    : [...chat.messages]
+        .reverse()
+        .map((m) => {
+          const content = (m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '')
+            .replace(/<think>[\s\S]*?<\/think>/gi, '')
+            .trim();
+          if (!content) return '';
+          return `${m.speakerName || (m.role === 'user' ? userName : charName)}: ${content.slice(0, 1200)}`;
+        })
+        .filter(Boolean)
+        .join('\n\n');
 
   const fallbackPrompt = [
     charName,

@@ -64,6 +64,8 @@
   let studioInitialMode = $state<'scene' | 'sheet'>('scene');
   let imagineModalOpen = $state(false);
   let imagineHint = $state('');
+  let imagineInitialMode = $state<'now' | 'scenario'>('scenario');
+  let imagineSourceMessage = $state('');
   let summaryModalOpen = $state(false);
   let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
@@ -468,8 +470,10 @@
         onToggleMuteMember={handleToggleMute}
         onSetCharacterAvatar={handleSetAvatar}
         onNewChat={() => startNewChat(0)}
-        onOpenImagine={(hint = '') => {
-          imagineHint = hint;
+        onOpenImagine={(opts) => {
+          imagineHint = opts?.hint ?? '';
+          imagineInitialMode = opts?.mode ?? 'scenario';
+          imagineSourceMessage = opts?.sourceMessage ?? '';
           imagineModalOpen = true;
         }}
       />
@@ -647,6 +651,8 @@
   character={activeCharacter}
   gallery={activeGallery}
   initialHint={imagineHint}
+  initialMode={imagineInitialMode}
+  sourceMessage={imagineSourceMessage}
   mediaEndpointUrl={appConfig?.media_endpoint_url?.url ?? ''}
   colabEndpointUrl={appConfig?.colab_gateway_url?.url ?? ''}
   onClose={() => (imagineModalOpen = false)}

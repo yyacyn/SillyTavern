@@ -404,6 +404,12 @@
                   </button>
                 </div>
               </div>
+              {#if item.prompt?.trim()}
+                <details class="border-t border-[#292b30] text-[10.5px]">
+                  <summary class="px-2 py-1 cursor-pointer text-text-muted hover:text-text-sec select-none">Prompt</summary>
+                  <p class="px-2 pb-2 pt-1 text-text-sec whitespace-pre-wrap leading-relaxed max-h-28 overflow-y-auto select-text">{item.prompt}</p>
+                </details>
+              {/if}
             </div>
           {/each}
         </div>

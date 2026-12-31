@@ -20,6 +20,8 @@
     character = null,
     gallery = [],
     initialHint = '',
+    initialMode = 'scenario',
+    sourceMessage = '',
     mediaEndpointUrl = '',
     colabEndpointUrl = '',
     onClose,
@@ -30,6 +32,8 @@
     character: CharacterSummary | null;
     gallery: MediaAsset[];
     initialHint?: string;
+    initialMode?: (typeof MODES)[number]['id'];
+    sourceMessage?: string;
     mediaEndpointUrl?: string;
     colabEndpointUrl?: string;
     onClose: () => void;
@@ -64,7 +68,7 @@
     drafting = true;
     errorMsg = '';
     try {
-      const res = await api.draftScenePrompt(chatId, initialHint, nextMode, hasRefs);
+      const res = await api.draftScenePrompt(chatId, initialHint, nextMode, hasRefs, nextMode === 'now' ? sourceMessage : '');
       prompt = res.prompt;
       draftIsFallback = Boolean(res.fallback);
       if (res.error) errorMsg = res.error;
@@ -76,11 +80,11 @@
   }
 
   $effect(() => {
-    const key = open && chatId ? `${chatId}:${initialHint}` : '';
+    const key = open && chatId ? `${chatId}:${initialMode}:${sourceMessage.slice(0, 40)}:${initialHint}` : '';
     if (key && key !== lastOpenKey) {
       lastOpenKey = key;
       errorMsg = '';
-      mode = 'scenario';
+      mode = initialMode;
       if (!mediaEndpointUrl && colabEndpointUrl) endpointChoice = 'colab';
       else endpointChoice = 'default';
       if (character?.avatarPath) {
@@ -90,7 +94,7 @@
         useAvatarRef = false;
         selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
       }
-      draft('scenario');
+      draft(initialMode);
     } else if (!open) {
       lastOpenKey = '';
     }

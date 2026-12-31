@@ -10,11 +10,13 @@
     isStreaming = false,
     streamingContent = '',
     streamingModel = '',
+    mediaPrompts = {},
     onEdit,
     onDelete,
     onSwipe,
     onRegenerate,
     onBranch,
+    onGenerateImage,
   }: {
     message: Message;
     avatarPath?: string | null;
@@ -23,11 +25,13 @@
     isStreaming?: boolean;
     streamingContent?: string;
     streamingModel?: string;
+    mediaPrompts?: Record<string, string>;
     onEdit: (msgId: string, content: string) => void;
     onDelete: (msgId: string) => void;
     onSwipe: (msgId: string, nextIdx: number) => void;
     onRegenerate: (msgId: string) => void;
     onBranch: (msgId: string) => void;
+    onGenerateImage?: (msg: Message) => void;
   } = $props();
 
   let editing = $state(false);
@@ -183,14 +187,22 @@
         </div>
       {:else}
         {#if mediaPaths.length > 0}
-          <div class="flex flex-wrap gap-2">
+          <div class="space-y-2">
             {#each mediaPaths as mp}
-              {#if isVideoPath(mp)}
-                <!-- svelte-ignore a11y_media_has_caption -->
-                <video src={assetUrl(mp)} controls playsinline class="max-h-72 rounded-xl border border-hairline bg-black"></video>
-              {:else}
-                <img src={assetUrl(mp)} alt="Scene" class="chat-zoomable cursor-zoom-in max-h-72 rounded-xl border border-hairline object-cover" />
-              {/if}
+              <div class="space-y-1.5">
+                {#if isVideoPath(mp)}
+                  <!-- svelte-ignore a11y_media_has_caption -->
+                  <video src={assetUrl(mp)} controls playsinline class="max-h-72 rounded-xl border border-hairline bg-black"></video>
+                {:else}
+                  <img src={assetUrl(mp)} alt="Scene" class="chat-zoomable cursor-zoom-in max-h-72 rounded-xl border border-hairline object-cover" />
+                {/if}
+                {#if mediaPrompts[mp]}
+                  <details class="max-w-lg bg-card border border-[#292b30] rounded-lg text-[11px]">
+                    <summary class="px-2.5 py-1.5 cursor-pointer text-text-muted hover:text-text-sec select-none">Prompt</summary>
+                    <p class="px-2.5 pb-2 pt-1 border-t border-[#292b30] text-text-sec whitespace-pre-wrap leading-relaxed select-text">{mediaPrompts[mp]}</p>
+                  </details>
+                {/if}
+              </div>
             {/each}
           </div>
         {/if}
@@ -229,7 +241,18 @@
             </button>
           </div>
 
-          <div class="flex items-center gap-4 text-xs text-text-sec opacity-70 group-hover:opacity-100 transition-opacity">
+          <div class="flex items-center gap-3 sm:gap-4 text-xs text-text-sec opacity-70 group-hover:opacity-100 transition-opacity">
+            {#if onGenerateImage && (activeSwipe?.content ?? '').trim()}
+              <button
+                type="button"
+                onclick={() => onGenerateImage?.(message)}
+                class="inline-flex items-center gap-1 hover:text-text transition-colors"
+                title="Generate image from this message"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>
+                Image
+              </button>
+            {/if}
             <button type="button" onclick={() => onRegenerate(message.id)} class="hover:text-text transition-colors">
               Regenerate
             </button>

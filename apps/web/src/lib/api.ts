@@ -168,10 +168,16 @@ export const api = {
       autoTextRoute?: string | null;
       error?: string;
     }>(`/api/media/inspect${endpointUrl ? `?endpointUrl=${encodeURIComponent(endpointUrl)}` : ''}`),
-  draftScenePrompt: (chatId: string, hint = '', mode = 'scenario', useAvatarEdit = true) =>
+  draftScenePrompt: (
+    chatId: string,
+    hint = '',
+    mode = 'scenario',
+    useAvatarEdit = true,
+    sourceMessage = '',
+  ) =>
     req<{ prompt: string; fallback?: boolean; error?: string }>('/api/media/draft-prompt', {
       method: 'POST',
-      body: JSON.stringify({ chatId, hint, mode, useAvatarEdit }),
+      body: JSON.stringify({ chatId, hint, mode, useAvatarEdit, sourceMessage }),
     }),
   generateMedia: (payload: {
     characterId?: string | null;

@@ -54,7 +54,7 @@
     onToggleMuteMember: (characterId: string) => void;
     onSetCharacterAvatar: (filePath: string) => void;
     onNewChat: () => void;
-    onOpenImagine?: (hint?: string) => void;
+    onOpenImagine?: (opts?: { hint?: string; mode?: 'now' | 'scenario'; sourceMessage?: string }) => void;
   } = $props();
 
   let inputText = $state('');
@@ -90,6 +90,13 @@
   });
 
   let splitImages = $derived(gallery.filter((g) => g.kind !== 'video'));
+  let mediaPrompts = $derived.by(() => {
+    const map: Record<string, string> = {};
+    for (const g of gallery) {
+      if (g.prompt?.trim()) map[g.filePath] = g.prompt.trim();
+    }
+    return map;
+  });
   let activeSplitPath = $derived(
     splitGalleryIdx >= 0 && splitImages[splitGalleryIdx]
       ? splitImages[splitGalleryIdx].filePath
@@ -401,11 +408,18 @@
               isStreaming={isRegenThis}
               streamingContent={isRegenThis ? streamingText : ''}
               streamingModel={isRegenThis ? streamingModel : ''}
+              {mediaPrompts}
               onEdit={onEditMessage}
               onDelete={onDeleteMessage}
               onSwipe={onSwipeMessage}
               onRegenerate={onRegenerateMessage}
               onBranch={onBranchMessage}
+              onGenerateImage={onOpenImagine
+                ? (m) => {
+                    const text = m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '';
+                    onOpenImagine?.({ mode: 'now', sourceMessage: text });
+                  }
+                : undefined}
             />
           {/each}
 
@@ -484,7 +498,7 @@
               {#if onOpenImagine}
                 <button
                   type="button"
-                  onclick={() => onOpenImagine?.('')}
+                  onclick={() => onOpenImagine?.({ mode: 'scenario' })}
                   class="inline-flex items-center gap-1.5 text-xs text-text-sec hover:text-text transition-colors py-1"
                   title="Generate an image from this chat"
                 >
