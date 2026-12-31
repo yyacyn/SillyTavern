@@ -176,6 +176,24 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
         });
         stats.lorebooks++;
 
+        // Auto-link any character whose card declares extensions.world === book.name
+        const allChars = await prisma.character.findMany({ select: { id: true, name: true, extraJson: true } });
+        const bookLow = name.trim().toLowerCase();
+        for (const ch of allChars) {
+          let world = '';
+          try {
+            const ex = JSON.parse(ch.extraJson || '{}');
+            world = String(ex?.extensions?.world ?? ex?.world ?? '').trim().toLowerCase();
+          } catch {}
+          if (world && world === bookLow) {
+            await prisma.characterLorebook.upsert({
+              where: { characterId_lorebookId: { characterId: ch.id, lorebookId: book.id } },
+              create: { characterId: ch.id, lorebookId: book.id },
+              update: {},
+            });
+          }
+        }
+
         await prisma.loreEntry.deleteMany({ where: { lorebookId: book.id } });
         for (const e of entriesObj as any[]) {
           const keys = Array.isArray(e?.key) ? e.key.map(String) : [];

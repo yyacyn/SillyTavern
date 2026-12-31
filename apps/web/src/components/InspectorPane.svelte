@@ -14,8 +14,12 @@
     onSavePreset,
     onSetAvatar,
     onSaveCharacter,
+    onDeleteCharacter,
     onAddCharacterMedia,
     onStartChatWithGreeting,
+    onToggleLorebookLink,
+    onAutolinkLorebooks,
+    onToggleLorebookGlobal,
   }: {
     character: CharacterSummary | null;
     gallery: MediaAsset[];
@@ -27,12 +31,17 @@
     onSavePreset: (patch: Record<string, unknown>) => void;
     onSetAvatar: (filePath: string) => void;
     onSaveCharacter: (patch: Record<string, string>) => void;
+    onDeleteCharacter: () => void;
     onAddCharacterMedia: (payload: { url?: string; dataUrl?: string }) => void;
     onStartChatWithGreeting: (greetingIdx: number) => void;
+    onToggleLorebookLink: (lorebookId: string, linked: boolean) => void;
+    onAutolinkLorebooks: () => void;
+    onToggleLorebookGlobal: (lorebookId: string, isGlobal: boolean) => void;
   } = $props();
 
   let activeTab = $state<'stage' | 'card' | 'ai' | 'lore'>('stage');
   let advOpen = $state(false);
+  let confirmDeleteChar = $state(false);
   let selectedThumbPath = $state<string | null>(null);
   let mediaUrlInput = $state('');
   let mediaFileInput: HTMLInputElement | undefined = $state();
@@ -70,6 +79,7 @@
     void character?.id;
     selectedThumbPath = null;
     editNotes = false;
+    confirmDeleteChar = false;
     cName = character?.name ?? '';
     cDesc = character?.description ?? '';
     cPersonality = character?.personality ?? '';
@@ -377,6 +387,21 @@
           >
             Save character card
           </button>
+
+          {#if confirmDeleteChar}
+            <div class="flex gap-2">
+              <button type="button" onclick={() => (confirmDeleteChar = false)} class="flex-1 h-9 rounded-lg bg-raised text-text-sec hover:text-text">Cancel</button>
+              <button type="button" onclick={() => { confirmDeleteChar = false; onDeleteCharacter(); }} class="flex-1 h-9 rounded-lg bg-danger text-white font-medium">Confirm remove</button>
+            </div>
+          {:else}
+            <button
+              type="button"
+              onclick={() => (confirmDeleteChar = true)}
+              class="w-full h-9 rounded-lg bg-card border border-danger/40 text-danger hover:bg-danger/10 transition-colors"
+            >
+              Remove character
+            </button>
+          {/if}
         </div>
       {:else}
         <p class="text-xs text-text-muted">No character selected.</p>
@@ -508,11 +533,42 @@
       </div>
 
       <div class="space-y-2 pt-2">
-        <div class="text-xs font-medium text-text-muted">Available lorebooks ({lorebooks.length})</div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-text-muted">Lorebooks ({lorebooks.length})</span>
+          {#if character}
+            <button
+              type="button"
+              onclick={onAutolinkLorebooks}
+              class="text-[11.5px] text-accent hover:underline"
+              title="Match character card's world/name to lorebooks"
+            >
+              Auto-link
+            </button>
+          {/if}
+        </div>
         {#each lorebooks as book (book.id)}
-          <div class="px-2.5 py-2 rounded-lg bg-card border border-[#292b30] flex items-center justify-between text-xs">
-            <span class="text-text truncate">{book.name}</span>
-            <span class="font-mono text-text-muted">{book._count?.entries ?? 0}</span>
+          {@const linked = Boolean(character?.lorebooks?.some((l) => l.lorebookId === book.id))}
+          <div class="px-2.5 py-2 rounded-lg bg-card border border-[#292b30] flex items-center justify-between gap-2 text-xs">
+            <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+              {#if character}
+                <input
+                  type="checkbox"
+                  checked={linked}
+                  onchange={() => onToggleLorebookLink(book.id, !linked)}
+                  class="accent-[#5865f2] shrink-0"
+                />
+              {/if}
+              <span class="text-text truncate">{book.name}</span>
+              <span class="font-mono text-[11px] text-text-muted shrink-0">{book._count?.entries ?? 0}</span>
+            </label>
+            <button
+              type="button"
+              onclick={() => onToggleLorebookGlobal(book.id, !book.isGlobal)}
+              class="px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0 border {book.isGlobal ? 'bg-raised border-accent text-text' : 'border-hairline text-text-muted hover:text-text'}"
+              title="Apply to all characters"
+            >
+              {book.isGlobal ? 'global' : 'local'}
+            </button>
           </div>
         {/each}
       </div>

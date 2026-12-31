@@ -29,6 +29,7 @@ export interface CharacterSummary {
   lastChatAt?: string | null;
   _count?: { chatMembers: number; mediaAssets: number };
   mediaAssets?: MediaAsset[];
+  lorebooks?: Array<{ lorebookId: string; lorebook: LorebookSummary }>;
 }
 
 export interface Swipe {

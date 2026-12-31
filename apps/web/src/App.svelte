@@ -379,6 +379,17 @@
               characters = chars;
               showToast('Saved character card');
             }}
+            onDeleteCharacter={async () => {
+              if (!activeCharacter) return;
+              const removedName = activeCharacter.name;
+              await api.deleteCharacter(activeCharacter.id);
+              activeCharacter = null;
+              activeChat = null;
+              activeGallery = [];
+              activeSection = 'home';
+              await bootstrap();
+              showToast(`Removed ${removedName}`);
+            }}
             onAddCharacterMedia={async (payload) => {
               if (!activeCharacter) return;
               await api.addCharacterMedia(activeCharacter.id, payload);
@@ -388,6 +399,22 @@
               showToast('Added media to character stage');
             }}
             onStartChatWithGreeting={(idx) => startNewChat(idx)}
+            onToggleLorebookLink={async (lorebookId, shouldLink) => {
+              if (!activeCharacter) return;
+              if (shouldLink) await api.linkLorebook(activeCharacter.id, lorebookId);
+              else await api.unlinkLorebook(activeCharacter.id, lorebookId);
+              activeCharacter = await api.character(activeCharacter.id);
+            }}
+            onAutolinkLorebooks={async () => {
+              if (!activeCharacter) return;
+              const res = await api.autolinkLorebooks(activeCharacter.id);
+              activeCharacter = await api.character(activeCharacter.id);
+              showToast(res.linked.length > 0 ? `Linked: ${res.linked.join(', ')}` : 'No matching lorebook found');
+            }}
+            onToggleLorebookGlobal={async (lorebookId, isGlobal) => {
+              await api.updateLorebook(lorebookId, { isGlobal });
+              lorebooks = await api.lorebooks();
+            }}
           />
         </div>
       {/if}

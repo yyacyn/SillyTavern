@@ -113,6 +113,77 @@ app.patch('/api/characters/:id', async (c) => {
   return c.json(updated);
 });
 
+app.delete('/api/characters/:id', async (c) => {
+  const id = c.req.param('id');
+  const memberChats = await prisma.chatMember.findMany({
+    where: { characterId: id },
+    select: { chatId: true },
+  });
+  await prisma.character.delete({ where: { id } });
+  // Clean up 1:1 chats left with zero members
+  for (const { chatId } of memberChats) {
+    const remaining = await prisma.chatMember.count({ where: { chatId } });
+    if (remaining === 0) {
+      await prisma.chat.deleteMany({ where: { id: chatId, isGroup: false } });
+    }
+  }
+  return c.json({ ok: true });
+});
+
+app.post('/api/characters/:id/lorebooks', async (c) => {
+  const characterId = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const lorebookId = String(body?.lorebookId ?? '').trim();
+  if (!lorebookId) return c.json({ error: 'lorebookId required' }, 400);
+  await prisma.characterLorebook.upsert({
+    where: { characterId_lorebookId: { characterId, lorebookId } },
+    create: { characterId, lorebookId },
+    update: {},
+  });
+  return c.json({ ok: true });
+});
+
+app.delete('/api/characters/:id/lorebooks/:lorebookId', async (c) => {
+  await prisma.characterLorebook.deleteMany({
+    where: { characterId: c.req.param('id'), lorebookId: c.req.param('lorebookId') },
+  });
+  return c.json({ ok: true });
+});
+
+app.post('/api/characters/:id/lorebooks/autolink', async (c) => {
+  const characterId = c.req.param('id');
+  const char = await prisma.character.findUnique({ where: { id: characterId } });
+  if (!char) return c.json({ error: 'Character not found' }, 404);
+  const books = await prisma.lorebook.findMany();
+  let declaredWorld = '';
+  try {
+    const ex = JSON.parse(char.extraJson || '{}');
+    declaredWorld = String(ex?.extensions?.world ?? ex?.world ?? '').trim().toLowerCase();
+  } catch {}
+  const charNameLow = char.name.trim().toLowerCase();
+  const matched = books.filter((b) => {
+    const bn = b.name.trim().toLowerCase();
+    return (declaredWorld && bn === declaredWorld) || bn === charNameLow || (charNameLow.length >= 4 && bn.includes(charNameLow));
+  });
+  for (const b of matched) {
+    await prisma.characterLorebook.upsert({
+      where: { characterId_lorebookId: { characterId, lorebookId: b.id } },
+      create: { characterId, lorebookId: b.id },
+      update: {},
+    });
+  }
+  return c.json({ ok: true, linked: matched.map((b) => b.name) });
+});
+
+app.patch('/api/lorebooks/:id', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const updated = await prisma.lorebook.update({
+    where: { id: c.req.param('id') },
+    data: { ...(typeof body?.isGlobal === 'boolean' ? { isGlobal: body.isGlobal } : {}) },
+  });
+  return c.json(updated);
+});
+
 app.get('/api/characters/:id/export.png', async (c) => {
   const char = await prisma.character.findUnique({ where: { id: c.req.param('id') } });
   if (!char || !char.avatarPath) return c.json({ error: 'Character or avatar not found' }, 404);

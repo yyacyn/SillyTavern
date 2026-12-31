@@ -31,6 +31,15 @@ export const api = {
   character: (id: string) => req<CharacterSummary>(`/api/characters/${id}`),
   updateCharacter: (id: string, payload: Record<string, unknown>) =>
     req<CharacterSummary>(`/api/characters/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteCharacter: (id: string) => req<{ ok: boolean }>(`/api/characters/${id}`, { method: 'DELETE' }),
+  linkLorebook: (characterId: string, lorebookId: string) =>
+    req<{ ok: boolean }>(`/api/characters/${characterId}/lorebooks`, { method: 'POST', body: JSON.stringify({ lorebookId }) }),
+  unlinkLorebook: (characterId: string, lorebookId: string) =>
+    req<{ ok: boolean }>(`/api/characters/${characterId}/lorebooks/${lorebookId}`, { method: 'DELETE' }),
+  autolinkLorebooks: (characterId: string) =>
+    req<{ ok: boolean; linked: string[] }>(`/api/characters/${characterId}/lorebooks/autolink`, { method: 'POST' }),
+  updateLorebook: (id: string, payload: { isGlobal?: boolean }) =>
+    req<LorebookSummary>(`/api/lorebooks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   addCharacterMedia: (id: string, payload: { url?: string; dataUrl?: string }) =>
     req<any>(`/api/characters/${id}/media`, { method: 'POST', body: JSON.stringify(payload) }),
   deleteMedia: (id: string) => req<{ ok: boolean }>(`/api/media/${id}`, { method: 'DELETE' }),
