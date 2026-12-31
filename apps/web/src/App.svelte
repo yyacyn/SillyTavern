@@ -20,6 +20,8 @@
   import ProfilesView from './components/ProfilesView.svelte';
   import LandingView from './components/LandingView.svelte';
   import GpuDrawer from './components/GpuDrawer.svelte';
+  import ImageStudio from './components/ImageStudio.svelte';
+  import ImagineModal from './components/ImagineModal.svelte';
 
   let activeSection = $state<'home' | 'chat' | 'studio' | 'profiles'>('home');
   let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
@@ -56,6 +58,9 @@
   let groupMemberIds = $state<string[]>([]);
   let gpuDrawerOpen = $state(false);
   let gpuStatus = $state<GpuStatus | null>(null);
+  let studioInitialMode = $state<'scene' | 'sheet'>('scene');
+  let imagineModalOpen = $state(false);
+  let imagineHint = $state('');
   let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
   let sidebarRef: Sidebar | undefined = $state();
@@ -246,18 +251,19 @@
     activeChat = await api.chat(activeChat.id);
   }
 
-  async function handleSetAvatar(filePath: string) {
-    if (!activeCharacter) return;
-    await api.setCharacterAvatar(activeCharacter.id, filePath);
-    const [full, chars] = await Promise.all([
-      api.character(activeCharacter.id),
-      api.characters(),
-    ]);
-    activeCharacter = full;
-    activeGallery = full.mediaAssets ?? [];
+  async function handleSetAvatar(filePath: string, targetCharId?: string) {
+    const id = targetCharId || activeCharacter?.id;
+    if (!id) return;
+    await api.setCharacterAvatar(id, filePath);
+    const chars = await api.characters();
     characters = chars;
-    if (activeChat) {
-      activeChat = await api.chat(activeChat.id);
+    if (activeCharacter?.id === id) {
+      const full = await api.character(id);
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
+      if (activeChat) {
+        activeChat = await api.chat(activeChat.id);
+      }
     }
     showToast('Updated character avatar');
   }
@@ -348,9 +354,24 @@
         onRefresh={bootstrap}
       />
     {:else if activeSection === 'studio'}
-      <div class="flex-1 flex items-center justify-center text-sm text-text-muted">
-        Image Studio &amp; 4-Panel Character Sheet UI arrives in Phase 4.
-      </div>
+      <ImageStudio
+        {characters}
+        {activeCharacter}
+        initialMode={studioInitialMode}
+        mediaEndpointUrl={appConfig?.media_endpoint_url?.url ?? ''}
+        colabEndpointUrl={appConfig?.colab_gateway_url?.url ?? ''}
+        colabMediaActive={Boolean(gpuStatus?.media)}
+        onSetAvatar={handleSetAvatar}
+        onMediaChanged={async () => {
+          if (activeCharacter) {
+            const full = await api.character(activeCharacter.id);
+            activeCharacter = full;
+            activeGallery = full.mediaAssets ?? [];
+          }
+        }}
+        onZoom={(url) => (lightboxUrl = url)}
+        onToast={showToast}
+      />
     {:else}
       {#if sidebarOpen}
         {@const overlaySidebar = viewMode === 'split_character' || viewMode === 'story'}
@@ -400,6 +421,10 @@
         onToggleMuteMember={handleToggleMute}
         onSetCharacterAvatar={handleSetAvatar}
         onNewChat={() => startNewChat(0)}
+        onOpenImagine={(hint = '') => {
+          imagineHint = hint;
+          imagineModalOpen = true;
+        }}
       />
 
       {#if inspectorOpen}
@@ -472,6 +497,10 @@
             onToggleLorebookGlobal={async (lorebookId, isGlobal) => {
               await api.updateLorebook(lorebookId, { isGlobal });
               lorebooks = await api.lorebooks();
+            }}
+            onOpenStudio={(mode) => {
+              studioInitialMode = mode;
+              activeSection = 'studio';
             }}
           />
         </div>
@@ -560,6 +589,27 @@
   onStatusChange={refreshGpuStatus}
   onProfileActivated={bootstrap}
   onOpenConnections={() => (activeSection = 'profiles')}
+/>
+
+<ImagineModal
+  open={imagineModalOpen}
+  chatId={activeChat?.id ?? null}
+  character={activeCharacter}
+  gallery={activeGallery}
+  initialHint={imagineHint}
+  mediaEndpointUrl={appConfig?.media_endpoint_url?.url ?? ''}
+  colabEndpointUrl={appConfig?.colab_gateway_url?.url ?? ''}
+  onClose={() => (imagineModalOpen = false)}
+  onGenerated={async () => {
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+    if (activeCharacter) {
+      const full = await api.character(activeCharacter.id);
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
+    }
+    recentChats = await api.chats();
+    showToast('Inserted generated scene into chat');
+  }}
 />
 
 {#if errorToast}

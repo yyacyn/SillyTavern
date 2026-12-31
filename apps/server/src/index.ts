@@ -11,6 +11,7 @@ import { importFromSillyTavern } from './services/stImporter';
 import { chatRoutes } from './routes/chat';
 import { profileRoutes } from './routes/profiles';
 import { gpuRoutes } from './routes/gpu';
+import { mediaRoutes } from './routes/media';
 
 const app = new Hono();
 
@@ -216,6 +217,7 @@ app.get('/api/characters/:id/export.png', async (c) => {
 app.route('/api', chatRoutes);
 app.route('/api', profileRoutes);
 app.route('/api', gpuRoutes);
+app.route('/api', mediaRoutes);
 
 // ── Lorebooks & Secrets ──
 app.get('/api/lorebooks', async (c) => {

@@ -146,6 +146,33 @@ export const api = {
   gpuLogs: (lines = 80) =>
     req<{ logs: string; busy: boolean; busy_label: string | null; last_error: string | null }>(`/api/gpu/logs?lines=${lines}`),
   gpuShutdown: () => req<{ ok: boolean }>('/api/gpu/shutdown', { method: 'POST' }),
+
+  mediaList: (characterId?: string) =>
+    req<any[]>(`/api/media${characterId ? `?characterId=${encodeURIComponent(characterId)}` : ''}`),
+  draftScenePrompt: (chatId: string, hint = '') =>
+    req<{ prompt: string; fallback?: boolean }>('/api/media/draft-prompt', {
+      method: 'POST',
+      body: JSON.stringify({ chatId, hint }),
+    }),
+  generateMedia: (payload: {
+    characterId?: string | null;
+    prompt: string;
+    negativePrompt?: string;
+    refAssetIds?: string[];
+    refPaths?: string[];
+    steps?: number;
+    seed?: number;
+    width?: number;
+    height?: number;
+    kind?: 'scene' | 'sheet' | 'video';
+    endpointUrl?: string;
+    apiName?: string;
+    attachToChatId?: string;
+  }) =>
+    req<{ ok: boolean; asset: any; message?: Message | null }>('/api/media/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export interface StreamHandlers {

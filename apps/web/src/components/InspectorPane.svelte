@@ -20,6 +20,7 @@
     onToggleLorebookLink,
     onAutolinkLorebooks,
     onToggleLorebookGlobal,
+    onOpenStudio,
   }: {
     character: CharacterSummary | null;
     gallery: MediaAsset[];
@@ -37,6 +38,7 @@
     onToggleLorebookLink: (lorebookId: string, linked: boolean) => void;
     onAutolinkLorebooks: () => void;
     onToggleLorebookGlobal: (lorebookId: string, isGlobal: boolean) => void;
+    onOpenStudio?: (mode: 'scene' | 'sheet') => void;
   } = $props();
 
   let activeTab = $state<'stage' | 'card' | 'ai' | 'lore'>('stage');
@@ -288,6 +290,24 @@
             >
               Set selected as avatar
             </button>
+          {/if}
+          {#if onOpenStudio}
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onclick={() => onOpenStudio?.('scene')}
+                class="h-9 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text hover:bg-raised transition-colors"
+              >
+                Open in Studio
+              </button>
+              <button
+                type="button"
+                onclick={() => onOpenStudio?.('sheet')}
+                class="h-9 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text hover:bg-raised transition-colors"
+              >
+                4-panel sheet
+              </button>
+            </div>
           {/if}
           <a
             href={`/api/characters/${character.id}/export.png`}

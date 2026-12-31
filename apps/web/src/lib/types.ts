@@ -10,6 +10,7 @@ export interface MediaAsset {
   kind: string;
   prompt: string | null;
   createdAt: string;
+  character?: { id: string; name: string } | null;
 }
 
 export interface CharacterSummary {

@@ -1,0 +1,257 @@
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { assetUrl } from '../lib/markdown';
+  import type { CharacterSummary, MediaAsset, Message } from '../lib/types';
+
+  let {
+    open = false,
+    chatId = null,
+    character = null,
+    gallery = [],
+    initialHint = '',
+    mediaEndpointUrl = '',
+    colabEndpointUrl = '',
+    onClose,
+    onGenerated,
+  }: {
+    open: boolean;
+    chatId: string | null;
+    character: CharacterSummary | null;
+    gallery: MediaAsset[];
+    initialHint?: string;
+    mediaEndpointUrl?: string;
+    colabEndpointUrl?: string;
+    onClose: () => void;
+    onGenerated: (message: Message | null, asset: MediaAsset) => void;
+  } = $props();
+
+  let prompt = $state('');
+  let drafting = $state(false);
+  let draftIsFallback = $state(false);
+  let generating = $state(false);
+  let errorMsg = $state('');
+  let steps = $state(8);
+  let seed = $state(-1);
+  let endpointChoice = $state<'default' | 'colab'>('default');
+
+  let useAvatarRef = $state(true);
+  let selectedRefIds = $state<string[]>([]);
+  let lastOpenKey = $state('');
+
+  let imageGallery = $derived(
+    gallery.filter(
+      (g) => g.kind !== 'video' && !g.mimeType?.startsWith('video/') && !/\.(mp4|webm)(\?|$)/i.test(g.filePath),
+    ),
+  );
+
+  async function draft() {
+    if (!chatId) return;
+    drafting = true;
+    errorMsg = '';
+    try {
+      const res = await api.draftScenePrompt(chatId, initialHint);
+      prompt = res.prompt;
+      draftIsFallback = Boolean(res.fallback);
+    } catch (e: any) {
+      errorMsg = e?.message ?? 'Failed to draft prompt';
+    } finally {
+      drafting = false;
+    }
+  }
+
+  $effect(() => {
+    const key = open && chatId ? `${chatId}:${initialHint}` : '';
+    if (key && key !== lastOpenKey) {
+      lastOpenKey = key;
+      errorMsg = '';
+      if (!mediaEndpointUrl && colabEndpointUrl) endpointChoice = 'colab';
+      else endpointChoice = 'default';
+      if (character?.avatarPath) {
+        useAvatarRef = true;
+        selectedRefIds = [];
+      } else {
+        useAvatarRef = false;
+        selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
+      }
+      draft();
+    } else if (!open) {
+      lastOpenKey = '';
+    }
+  });
+
+  function toggleRef(id: string) {
+    if (selectedRefIds.includes(id)) selectedRefIds = selectedRefIds.filter((x) => x !== id);
+    else selectedRefIds = [...selectedRefIds, id];
+  }
+
+  function refSlotLabel(id: string): number | null {
+    const idx = selectedRefIds.indexOf(id);
+    if (idx < 0) return null;
+    return idx + 1 + (useAvatarRef && character?.avatarPath ? 1 : 0);
+  }
+
+  async function handleGenerate() {
+    if (!chatId || !prompt.trim()) {
+      errorMsg = 'Prompt is required.';
+      return;
+    }
+    generating = true;
+    errorMsg = '';
+    try {
+      const refPaths = useAvatarRef && character?.avatarPath ? [character.avatarPath] : [];
+      const endpointUrl = endpointChoice === 'colab' ? 'colab' : (mediaEndpointUrl || undefined);
+      const res = await api.generateMedia({
+        characterId: character?.id ?? null,
+        prompt: prompt.trim(),
+        refAssetIds: selectedRefIds,
+        refPaths,
+        steps,
+        seed,
+        width: 1024,
+        height: 1024,
+        kind: 'scene',
+        endpointUrl,
+        attachToChatId: chatId,
+      });
+      onGenerated(res.message ?? null, res.asset);
+      onClose();
+    } catch (e: any) {
+      errorMsg = e?.message ?? 'Generation failed';
+    } finally {
+      generating = false;
+    }
+  }
+</script>
+
+{#if open && chatId}
+  <div
+    role="dialog"
+    aria-label="Imagine scene"
+    tabindex="-1"
+    onkeydown={(e) => e.key === 'Escape' && !generating && onClose()}
+    class="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+  >
+    <div class="w-full max-w-xl bg-card border border-hairline rounded-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-[#292b30] flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-[15px] font-medium text-text">/imagine scene</h3>
+          <p class="text-xs text-text-muted mt-0.5">
+            Review the prompt and reference images before generating into this chat.
+          </p>
+        </div>
+        <button type="button" disabled={generating} onclick={onClose} class="text-text-muted hover:text-text">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-text-sec font-medium">Scene prompt</span>
+            <div class="flex items-center gap-2">
+              {#if draftIsFallback && !drafting}
+                <span class="text-[11px] text-text-muted">fallback draft</span>
+              {/if}
+              <button
+                type="button"
+                disabled={drafting || generating}
+                onclick={draft}
+                class="text-[11px] text-accent hover:underline disabled:opacity-50"
+              >
+                {drafting ? 'Drafting…' : 'Redraft from chat'}
+              </button>
+            </div>
+          </div>
+          <textarea
+            bind:value={prompt}
+            rows="4"
+            placeholder={drafting ? 'Drafting scene prompt from recent turns…' : 'Describe the image to generate…'}
+            class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-xs text-text leading-relaxed outline-none focus:border-text-muted"
+          ></textarea>
+        </div>
+
+        <!-- Reference Picker -->
+        <div class="space-y-2">
+          <span class="text-text-sec font-medium block">References (ordered)</span>
+          <div class="flex gap-2 overflow-x-auto pb-1">
+            {#if character?.avatarPath}
+              <button
+                type="button"
+                onclick={() => (useAvatarRef = !useAvatarRef)}
+                class="relative w-16 h-20 rounded-lg overflow-hidden shrink-0 border {useAvatarRef ? 'border-accent' : 'border-hairline'} bg-deep"
+                title="Character avatar"
+              >
+                <img src={assetUrl(character.avatarPath)} alt={character.name} class="w-full h-full object-cover object-[50%_18%]" />
+                {#if useAvatarRef}
+                  <span class="absolute top-1 left-1 w-5 h-5 rounded bg-accent text-white text-[11px] font-mono flex items-center justify-center">1</span>
+                {/if}
+                <span class="absolute inset-x-0 bottom-0 bg-deep/85 text-[10px] text-text-sec text-center py-0.5">Avatar</span>
+              </button>
+            {/if}
+
+            {#each imageGallery as item (item.id)}
+              {@const slot = refSlotLabel(item.id)}
+              <button
+                type="button"
+                onclick={() => toggleRef(item.id)}
+                class="relative w-16 h-20 rounded-lg overflow-hidden shrink-0 border {slot ? 'border-accent' : 'border-hairline'} bg-deep"
+              >
+                <img src={assetUrl(item.filePath)} alt="" class="w-full h-full object-cover object-[50%_18%]" />
+                {#if slot}
+                  <span class="absolute top-1 left-1 w-5 h-5 rounded bg-accent text-white text-[11px] font-mono flex items-center justify-center">{slot}</span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Endpoint / Steps / Seed -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-1">
+            <span class="text-text-sec block mb-1">Endpoint</span>
+            <select
+              bind:value={endpointChoice}
+              class="w-full h-8 px-2 bg-bg border border-hairline rounded-md text-xs text-text outline-none"
+            >
+              <option value="default">{mediaEndpointUrl ? 'HF Space / default' : 'Default'}</option>
+              {#if colabEndpointUrl}
+                <option value="colab">Colab gateway</option>
+              {/if}
+            </select>
+          </div>
+          <div>
+            <span class="text-text-sec block mb-1">Steps</span>
+            <input type="number" min="1" max="40" bind:value={steps} class="w-full h-8 px-2 bg-bg border border-hairline rounded-md font-mono text-text outline-none" />
+          </div>
+          <div>
+            <span class="text-text-sec block mb-1">Seed (-1 random)</span>
+            <input type="number" bind:value={seed} class="w-full h-8 px-2 bg-bg border border-hairline rounded-md font-mono text-text outline-none" />
+          </div>
+        </div>
+
+        {#if errorMsg}
+          <div class="p-2.5 rounded-lg bg-danger/10 border border-danger/40 text-xs text-danger break-words">
+            {errorMsg}
+          </div>
+        {/if}
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-[#292b30] flex items-center justify-end gap-2 shrink-0">
+        <button
+          type="button"
+          disabled={generating}
+          onclick={onClose}
+          class="h-9 px-4 rounded-lg bg-raised text-xs text-text-sec hover:text-text"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={generating || drafting}
+          onclick={handleGenerate}
+          class="h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110 disabled:opacity-50"
+        >
+          {generating ? 'Generating…' : 'Generate and insert'}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

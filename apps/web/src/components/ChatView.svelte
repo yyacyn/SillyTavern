@@ -27,6 +27,7 @@
     onToggleMuteMember,
     onSetCharacterAvatar,
     onNewChat,
+    onOpenImagine,
   }: {
     chat: ChatDetail | null;
     activeCharacter: CharacterSummary | null;
@@ -51,6 +52,7 @@
     onToggleMuteMember: (characterId: string) => void;
     onSetCharacterAvatar: (filePath: string) => void;
     onNewChat: () => void;
+    onOpenImagine?: (hint?: string) => void;
   } = $props();
 
   let inputText = $state('');
@@ -105,6 +107,12 @@
   function submit() {
     const text = inputText.trim();
     if ((!text && attachedImages.length === 0) || isGenerating) return;
+    if (/^\/imagine(?:\s|$)/i.test(text) && onOpenImagine) {
+      const hint = text.replace(/^\/imagine\s*/i, '').trim();
+      inputText = '';
+      onOpenImagine(hint);
+      return;
+    }
     onSend(text, [...attachedImages]);
     inputText = '';
     attachedImages = [];
@@ -258,6 +266,17 @@
             title="Start a fresh chat"
           >
             + New chat
+          </button>
+        {/if}
+
+        {#if chat && onOpenImagine}
+          <button
+            type="button"
+            onclick={() => onOpenImagine?.('')}
+            class="h-8 px-2.5 rounded-lg bg-card border border-hairline text-xs font-mono text-text-sec hover:text-text hover:bg-raised transition-colors hidden sm:inline-flex items-center"
+            title="Draft and generate a scene image into chat"
+          >
+            /imagine
           </button>
         {/if}
 
@@ -503,6 +522,16 @@
               >
                 + Media URL
               </button>
+              {#if onOpenImagine}
+                <button
+                  type="button"
+                  onclick={() => onOpenImagine?.(inputText.replace(/^\/imagine\s*/i, '').trim())}
+                  class="inline-flex items-center gap-1 text-xs text-text-sec hover:text-text transition-colors"
+                  title="Generate a scene image with review modal"
+                >
+                  Scene
+                </button>
+              {/if}
             </div>
 
             {#if isGenerating}
