@@ -10,6 +10,7 @@
     viewMode = 'studio',
     chatLoading = false,
     isGenerating = false,
+    regeneratingMessageId = null,
     streamingText = '',
     streamingModel = '',
     streamingSpeaker = '',
@@ -35,6 +36,7 @@
     viewMode: ChatViewMode;
     chatLoading?: boolean;
     isGenerating: boolean;
+    regeneratingMessageId?: string | null;
     streamingText: string;
     streamingModel: string;
     streamingSpeaker: string;
@@ -417,11 +419,15 @@
 
           {#each chat.messages as msg (msg.id)}
             {@const speakerChar = chat.members.find((m) => m.characterId === msg.speakerId)?.character ?? activeCharacter}
+            {@const isRegenThis = isGenerating && regeneratingMessageId === msg.id}
             <MessageItem
               message={msg}
               avatarPath={speakerChar?.chatAvatarPath || speakerChar?.avatarPath}
               {viewMode}
               isLastAssistant={lastAssistantMsg?.id === msg.id}
+              isStreaming={isRegenThis}
+              streamingContent={isRegenThis ? streamingText : ''}
+              streamingModel={isRegenThis ? streamingModel : ''}
               onEdit={onEditMessage}
               onDelete={onDeleteMessage}
               onSwipe={onSwipeMessage}
@@ -430,23 +436,28 @@
             />
           {/each}
 
-          <!-- Live Streaming Draft -->
-          {#if isGenerating}
-            <div class="flex items-start gap-4">
-              {#if viewMode !== 'story' && viewMode !== 'compact'}
-                <div class="w-8 h-8 rounded-lg bg-card border border-hairline flex items-center justify-center text-xs font-medium text-text shrink-0 mt-0.5">
-                  {(streamingSpeaker || activeCharacter?.name || 'A').slice(0, 1).toUpperCase()}
-                </div>
+          <!-- Live Streaming Draft (only for NEW replies, never duplicates during swipe/regenerate) -->
+          {#if isGenerating && !regeneratingMessageId}
+            {@const draftAvatar = activeCharacter?.chatAvatarPath || activeCharacter?.avatarPath}
+            <div class="flex items-start gap-2.5 sm:gap-4">
+              {#if viewMode !== 'story' && viewMode !== 'compact' && viewMode !== 'split_character'}
+                {#if draftAvatar}
+                  <img src={assetUrl(draftAvatar)} alt={streamingSpeaker || activeCharacter?.name || 'Assistant'} class="w-14 h-[72px] sm:w-20 sm:h-24 rounded-xl object-cover object-[50%_15%] bg-card border border-hairline shrink-0 mt-0.5" />
+                {:else}
+                  <div class="w-14 h-[72px] sm:w-20 sm:h-24 rounded-xl bg-card border border-hairline flex items-center justify-center text-base font-medium text-text shrink-0 mt-0.5">
+                    {(streamingSpeaker || activeCharacter?.name || 'A').slice(0, 1).toUpperCase()}
+                  </div>
+                {/if}
               {/if}
-              <div class="flex-1 min-w-0 space-y-2">
-                <div class="flex items-center gap-2.5">
-                  <span class="text-sm font-medium text-text">{streamingSpeaker || activeCharacter?.name || 'Assistant'}</span>
+              <div class="flex-1 min-w-0 space-y-2.5">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                  <span class="text-[13px] sm:text-sm font-medium text-text">{streamingSpeaker || activeCharacter?.name || 'Assistant'}</span>
                   <span class="text-xs font-mono text-live">streaming</span>
                   {#if streamingModel}
-                    <span class="text-xs font-mono text-text-muted">{streamingModel}</span>
+                    <span class="text-xs font-mono text-text-muted truncate">{streamingModel}</span>
                   {/if}
                 </div>
-                <div class="text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64] text-text">
+                <div class="{viewMode === 'compact' ? 'text-[12.5px] sm:text-[13.5px] leading-[1.48] sm:leading-[1.52]' : 'text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64]'} text-text">
                   {@html renderProse(streamingText || '…')}
                 </div>
               </div>

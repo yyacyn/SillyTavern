@@ -50,6 +50,7 @@
   let navSeq = 0;
 
   let isGenerating = $state(false);
+  let regeneratingMessageId = $state<string | null>(null);
   let streamingText = $state('');
   let streamingModel = $state('');
   let streamingSpeaker = $state('');
@@ -209,6 +210,7 @@
   async function runGeneration(opts: { regenerateMessageId?: string; speakerId?: string } = {}) {
     if (!activeChat || isGenerating) return;
     isGenerating = true;
+    regeneratingMessageId = opts.regenerateMessageId ?? null;
     streamingText = '';
     streamingModel = '';
     streamingSpeaker = '';
@@ -237,6 +239,7 @@
       if (err?.name !== 'AbortError') showToast(err?.message ?? 'Generation failed');
     } finally {
       isGenerating = false;
+      regeneratingMessageId = null;
       abortCtrl = null;
     }
   }
@@ -447,6 +450,7 @@
         {viewMode}
         {chatLoading}
         {isGenerating}
+        {regeneratingMessageId}
         {streamingText}
         {streamingModel}
         {streamingSpeaker}

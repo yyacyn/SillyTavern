@@ -8,6 +8,8 @@
     viewMode = 'studio',
     isLastAssistant = false,
     isStreaming = false,
+    streamingContent = '',
+    streamingModel = '',
     onEdit,
     onDelete,
     onSwipe,
@@ -19,6 +21,8 @@
     viewMode: ChatViewMode;
     isLastAssistant?: boolean;
     isStreaming?: boolean;
+    streamingContent?: string;
+    streamingModel?: string;
     onEdit: (msgId: string, content: string) => void;
     onDelete: (msgId: string) => void;
     onSwipe: (msgId: string, nextIdx: number) => void;
@@ -85,7 +89,7 @@
       </div>
     {:else}
       <div class="text-[14px] sm:text-[16px] leading-[1.65] sm:leading-[1.75] {message.role === 'user' ? 'text-text-sec' : 'text-text'}">
-        {@html renderProse(activeSwipe?.content ?? '')}
+        {@html renderProse(isStreaming ? (streamingContent || '…') : (activeSwipe?.content ?? ''))}
       </div>
     {/if}
   </article>
@@ -146,9 +150,16 @@
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
           <span class="text-[13px] sm:text-sm font-medium text-text">{message.speakerName || 'Assistant'}</span>
-          <span class="text-xs font-mono text-text-muted">{formatTime(activeSwipe?.createdAt || message.createdAt)}</span>
-          {#if activeSwipe?.modelName}
-            <span class="text-xs font-mono text-text-muted truncate">{activeSwipe.modelName}</span>
+          {#if isStreaming}
+            <span class="text-xs font-mono text-live">streaming</span>
+            {#if streamingModel}
+              <span class="text-xs font-mono text-text-muted truncate">{streamingModel}</span>
+            {/if}
+          {:else}
+            <span class="text-xs font-mono text-text-muted">{formatTime(activeSwipe?.createdAt || message.createdAt)}</span>
+            {#if activeSwipe?.modelName}
+              <span class="text-xs font-mono text-text-muted truncate">{activeSwipe.modelName}</span>
+            {/if}
           {/if}
         </div>
         <div class="flex items-center gap-2.5 text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
@@ -184,7 +195,7 @@
           </div>
         {/if}
         <div class="{viewMode === 'compact' ? 'text-[12.5px] sm:text-[13.5px] leading-[1.48] sm:leading-[1.52]' : 'text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64]'} text-text">
-          {@html renderProse(activeSwipe?.content ?? '')}
+          {@html renderProse(isStreaming ? (streamingContent || '…') : (activeSwipe?.content ?? ''))}
         </div>
       {/if}
 
