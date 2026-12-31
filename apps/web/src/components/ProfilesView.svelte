@@ -18,8 +18,17 @@
     onRefresh: () => void;
   } = $props();
 
+  interface UserNote {
+    id: string;
+    title: string;
+    text: string;
+    updatedAt: string;
+  }
+
   let subTab = $state<'connections' | 'spells' | 'personas' | 'notes' | 'data'>('connections');
-  let userNotes = $state('');
+  let userNotes = $state<UserNote[]>([]);
+  let activeNoteId = $state<string | null>(null);
+  let activeNote = $derived(userNotes.find((n) => n.id === activeNoteId) ?? userNotes[0] ?? null);
   let gatewayUrl = $state('');
   let gatewayKey = $state('');
   let mediaUrl = $state('');
@@ -86,13 +95,48 @@
   $effect(() => {
     gatewayUrl = config?.colab_gateway_url?.url ?? '';
     mediaUrl = config?.media_endpoint_url?.url ?? '';
-    userNotes = config?.user_notes?.text ?? '';
+    const saved = config?.user_notes;
+    if (Array.isArray(saved?.items)) {
+      userNotes = saved.items;
+    } else if (typeof saved?.text === 'string' && saved.text.trim()) {
+      userNotes = [{ id: 'default', title: 'Note 1', text: saved.text, updatedAt: new Date().toISOString() }];
+    } else {
+      userNotes = [];
+    }
+    if (!activeNoteId && userNotes[0]) activeNoteId = userNotes[0].id;
   });
 
-  async function saveNotes() {
-    await api.setConfig('user_notes', { text: userNotes });
-    statusMsg = 'Saved notes';
+  async function persistNotes(next: UserNote[], msg = 'Saved notes') {
+    userNotes = next;
+    await api.setConfig('user_notes', { items: next });
+    statusMsg = msg;
     onRefresh();
+  }
+
+  function addNote() {
+    const id = crypto.randomUUID();
+    const note: UserNote = {
+      id,
+      title: `Note ${userNotes.length + 1}`,
+      text: '',
+      updatedAt: new Date().toISOString(),
+    };
+    activeNoteId = id;
+    persistNotes([note, ...userNotes], 'Created note');
+  }
+
+  function saveActiveNote() {
+    if (!activeNote) return;
+    const next = userNotes.map((n) =>
+      n.id === activeNote.id ? { ...n, updatedAt: new Date().toISOString() } : n,
+    );
+    persistNotes(next, `Saved ${activeNote.title || 'note'}`);
+  }
+
+  function deleteNote(id: string) {
+    const next = userNotes.filter((n) => n.id !== id);
+    if (activeNoteId === id) activeNoteId = next[0]?.id ?? null;
+    persistNotes(next, 'Deleted note');
   }
 
   function startEditProfile(p: ModelProfile) {
@@ -523,23 +567,74 @@
           {/each}
         </div>
       {:else if subTab === 'notes'}
-        <div>
-          <h2 class="text-[22px] font-medium text-text">Notes</h2>
-          <p class="text-[13.5px] text-text-sec mt-1">Personal scratchpad saved locally in your database.</p>
-        </div>
-        <div class="bg-card border border-hairline rounded-xl p-3.5 sm:p-5 space-y-3">
-          <textarea
-            bind:value={userNotes}
-            rows="14"
-            placeholder="Prompts, reminders, model notes…"
-            class="w-full p-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text leading-relaxed outline-none focus:border-text-muted"
-          ></textarea>
-          <div class="flex justify-end">
-            <button type="button" onclick={saveNotes} class="h-9 px-5 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">
-              Save notes
-            </button>
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-[22px] font-medium text-text">Notes</h2>
+            <p class="text-[13.5px] text-text-sec mt-1">Multiple personal notes saved locally in your database.</p>
           </div>
+          <button type="button" onclick={addNote} class="h-9 px-3.5 rounded-lg bg-raised border border-hairline text-xs font-medium text-text hover:bg-card shrink-0">
+            + New note
+          </button>
         </div>
+
+        {#if userNotes.length === 0}
+          <div class="bg-card border border-hairline rounded-xl p-6 text-center text-xs text-text-muted">
+            No notes yet. Click <strong>+ New note</strong> to create one.
+          </div>
+        {:else}
+          <div class="flex flex-col sm:flex-row gap-3 min-w-0">
+            <div class="sm:w-52 shrink-0 flex sm:flex-col gap-1 overflow-x-auto sm:overflow-visible">
+              {#each userNotes as note (note.id)}
+                <button
+                  type="button"
+                  onclick={() => (activeNoteId = note.id)}
+                  class="shrink-0 sm:w-full px-3 py-2 rounded-lg text-left text-xs transition-colors border {activeNote?.id === note.id ? 'bg-raised border-hairline text-text font-medium' : 'bg-card/50 border-[#292b30] text-text-sec hover:text-text hover:bg-card'}"
+                >
+                  <div class="truncate">{note.title || 'Untitled'}</div>
+                </button>
+              {/each}
+            </div>
+
+            {#if activeNote}
+              <div class="flex-1 min-w-0 bg-card border border-hairline rounded-xl p-3.5 sm:p-4 space-y-3">
+                <div class="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={activeNote.title}
+                    oninput={(e) => {
+                      const val = e.currentTarget.value;
+                      userNotes = userNotes.map((n) => (n.id === activeNote.id ? { ...n, title: val } : n));
+                    }}
+                    placeholder="Note title"
+                    class="flex-1 min-w-0 h-9 px-3 bg-bg border border-hairline rounded-lg text-sm font-medium text-text outline-none focus:border-text-muted"
+                  />
+                  <button
+                    type="button"
+                    onclick={() => deleteNote(activeNote.id)}
+                    class="h-9 px-3 rounded-lg bg-bg border border-danger/40 text-xs text-danger hover:bg-danger/10 shrink-0"
+                  >
+                    Delete
+                  </button>
+                </div>
+                <textarea
+                  value={activeNote.text}
+                  oninput={(e) => {
+                    const val = e.currentTarget.value;
+                    userNotes = userNotes.map((n) => (n.id === activeNote.id ? { ...n, text: val } : n));
+                  }}
+                  rows="12"
+                  placeholder="Prompts, reminders, model notes…"
+                  class="w-full p-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text leading-relaxed outline-none focus:border-text-muted"
+                ></textarea>
+                <div class="flex justify-end">
+                  <button type="button" onclick={saveActiveNote} class="h-9 px-5 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">
+                    Save note
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
       {:else}
         <div>
           <h2 class="text-[22px] font-medium text-text">Data &amp; access</h2>
