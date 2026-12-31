@@ -65,9 +65,20 @@ app.get('/api/characters', async (c) => {
   const q = c.req.query('q')?.trim().toLowerCase() ?? '';
   const list = await prisma.character.findMany({
     orderBy: { name: 'asc' },
-    include: { _count: { select: { chatMembers: true, mediaAssets: true } } },
+    include: {
+      _count: { select: { chatMembers: true, mediaAssets: true } },
+      chatMembers: {
+        select: { chat: { select: { updatedAt: true } } },
+        orderBy: { chat: { updatedAt: 'desc' } },
+        take: 1,
+      },
+    },
   });
-  const filtered = q ? list.filter((ch) => ch.name.toLowerCase().includes(q)) : list;
+  const mapped = list.map(({ chatMembers, ...ch }) => ({
+    ...ch,
+    lastChatAt: chatMembers[0]?.chat?.updatedAt?.toISOString() ?? null,
+  }));
+  const filtered = q ? mapped.filter((ch) => ch.name.toLowerCase().includes(q)) : mapped;
   return c.json(filtered);
 });
 
@@ -198,7 +209,13 @@ app.get('*', (c) => {
 });
 
 const port = Number(process.env.PORT ?? 3000);
-console.log(`[SillierTavern] Server listening on http://0.0.0.0:${port}`);
+console.log(`[SillierTavern] Server listening on http://127.0.0.1:${port}`);
+
+process.on('SIGINT', () => {
+  console.log('\n[SillierTavern] Shutting down...');
+  process.exit(0);
+});
+process.on('SIGTERM', () => process.exit(0));
 
 export default {
   port,

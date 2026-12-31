@@ -22,6 +22,7 @@ export interface CharacterSummary {
   scenario: string;
   firstMes: string;
   systemPrompt: string;
+  lastChatAt?: string | null;
   _count?: { chatMembers: number; mediaAssets: number };
   mediaAssets?: MediaAsset[];
 }

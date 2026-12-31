@@ -7,13 +7,14 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "bun --filter '*' dev",
-    "dev:server": "bun --filter @silliertavern/server dev",
-    "dev:web": "bun --filter @silliertavern/web dev",
-    "db:generate": "bun --filter @silliertavern/server db:generate",
-    "db:push": "bun --filter @silliertavern/server db:push",
-    "db:studio": "bun --filter @silliertavern/server db:studio",
-    "import:st": "bun --filter @silliertavern/server import:st",
+    "start": "bun apps/server/src/index.ts",
+    "dev": "bun --watch apps/server/src/index.ts",
+    "dev:web": "bun --cwd apps/web run dev",
+    "build": "bun --cwd apps/web run build",
+    "db:generate": "bun --cwd apps/server run db:generate",
+    "db:push": "bun --cwd apps/server run db:push",
+    "db:studio": "bun --cwd apps/server run db:studio",
+    "import:st": "bun apps/server/src/cli/importSillyTavern.ts",
     "typecheck": "bun --filter '*' typecheck"
   }
 }

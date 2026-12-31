@@ -198,10 +198,16 @@
   async function handleSetAvatar(filePath: string) {
     if (!activeCharacter) return;
     await api.setCharacterAvatar(activeCharacter.id, filePath);
-    const full = await api.character(activeCharacter.id);
+    const [full, chars] = await Promise.all([
+      api.character(activeCharacter.id),
+      api.characters(),
+    ]);
     activeCharacter = full;
     activeGallery = full.mediaAssets ?? [];
-    characters = await api.characters();
+    characters = chars;
+    if (activeChat) {
+      activeChat = await api.chat(activeChat.id);
+    }
     showToast('Updated character avatar');
   }
 

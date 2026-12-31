@@ -140,7 +140,7 @@ profileRoutes.post('/characters/:id/set-avatar', async (c) => {
 
   const updated = await prisma.character.update({
     where: { id },
-    data: { avatarPath: newPath },
+    data: { avatarPath: newPath, chatAvatarPath: null },
   });
   return c.json(updated);
 });

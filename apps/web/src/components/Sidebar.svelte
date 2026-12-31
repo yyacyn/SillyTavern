@@ -25,16 +25,40 @@
   } = $props();
 
   let searchInput: HTMLInputElement | undefined = $state();
+  let sortBy = $state<'recent' | 'az' | 'za' | 'chats'>(
+    (localStorage.getItem('st_char_sort') as 'recent' | 'az' | 'za' | 'chats') || 'recent',
+  );
 
   export function focusSearch() {
     searchInput?.focus();
   }
 
-  let filteredChars = $derived(
-    searchQuery.trim()
+  function setSort(val: 'recent' | 'az' | 'za' | 'chats') {
+    sortBy = val;
+    localStorage.setItem('st_char_sort', val);
+  }
+
+  let filteredChars = $derived.by(() => {
+    const base = searchQuery.trim()
       ? characters.filter((c) => c.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-      : characters,
-  );
+      : [...characters];
+
+    if (sortBy === 'az') {
+      return base.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    if (sortBy === 'za') {
+      return base.sort((a, b) => b.name.localeCompare(a.name));
+    }
+    if (sortBy === 'chats') {
+      return base.sort((a, b) => (b._count?.chatMembers ?? 0) - (a._count?.chatMembers ?? 0) || a.name.localeCompare(b.name));
+    }
+    // recent
+    return base.sort((a, b) => {
+      const ta = a.lastChatAt ? new Date(a.lastChatAt).getTime() : 0;
+      const tb = b.lastChatAt ? new Date(b.lastChatAt).getTime() : 0;
+      return tb - ta || a.name.localeCompare(b.name);
+    });
+  });
 </script>
 
 <aside class="w-64 shrink-0 bg-deep border-r border-hairline flex flex-col min-h-0 select-none">
@@ -86,10 +110,23 @@
       {/each}
     </div>
 
-    <!-- Characters (clean, no tag clutter) -->
-    <div class="pt-6 pb-2 px-2 flex items-center justify-between">
-      <span class="text-xs font-medium text-text-muted">Characters</span>
-      <span class="text-xs font-mono text-text-muted">{filteredChars.length}</span>
+    <!-- Characters (clean, no tag clutter, sortable) -->
+    <div class="pt-6 pb-2 px-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs font-medium text-text-muted">Characters</span>
+        <span class="text-[11px] font-mono text-text-muted">{filteredChars.length}</span>
+      </div>
+      <select
+        value={sortBy}
+        onchange={(e) => setSort(e.currentTarget.value as 'recent' | 'az' | 'za' | 'chats')}
+        aria-label="Sort characters"
+        class="bg-transparent text-[11.5px] text-text-sec hover:text-text outline-none cursor-pointer"
+      >
+        <option value="recent" class="bg-card text-text">Recent</option>
+        <option value="az" class="bg-card text-text">A–Z</option>
+        <option value="za" class="bg-card text-text">Z–A</option>
+        <option value="chats" class="bg-card text-text">Most chats</option>
+      </select>
     </div>
     <div class="space-y-1">
       {#each filteredChars as ch (ch.id)}
@@ -105,7 +142,7 @@
                 src={assetUrl(ch.chatAvatarPath || ch.avatarPath)}
                 alt={ch.name}
                 loading="lazy"
-                class="w-6 h-6 rounded-md object-cover bg-card border border-hairline shrink-0"
+                class="w-6 h-6 rounded-md object-cover object-[50%_18%] bg-card border border-hairline shrink-0"
               />
             {:else}
               <span class="w-6 h-6 rounded-md bg-card border border-hairline flex items-center justify-center text-xs shrink-0">
