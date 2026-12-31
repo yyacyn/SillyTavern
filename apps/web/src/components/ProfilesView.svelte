@@ -241,7 +241,7 @@
   }
 </script>
 
-<div class="flex-1 flex flex-col md:flex-row min-h-0 bg-bg">
+<div class="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row bg-bg overflow-hidden">
   <!-- Settings Nav (horizontal strip on mobile, sidebar on desktop) -->
   <aside class="w-full md:w-64 shrink-0 bg-deep border-b md:border-b-0 md:border-r border-hairline p-2.5 md:p-4 flex md:flex-col gap-1 overflow-x-auto select-none">
     <div class="hidden md:block px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
@@ -257,8 +257,8 @@
   </aside>
 
   <!-- Right Settings Canvas -->
-  <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 md:px-12 py-5 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
-    <div class="max-w-[820px] space-y-6">
+  <div class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 sm:px-8 md:px-12 py-4 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <div class="max-w-[820px] w-full min-w-0 space-y-5 sm:space-y-6">
       {#if statusMsg}
         <div class="px-3.5 py-2 rounded-lg bg-card border border-hairline text-xs font-mono text-live flex justify-between items-center">
           <span>{statusMsg}</span>
@@ -272,7 +272,7 @@
           <p class="text-[13.5px] text-text-sec mt-1">Each profile owns its own API key and endpoint.</p>
         </div>
 
-        <div class="bg-card border border-hairline rounded-xl p-5 space-y-4">
+        <div class="bg-card border border-hairline rounded-xl p-3.5 sm:p-5 space-y-4">
           <div>
             <div class="text-sm font-medium text-text">Colab gateway</div>
             <div class="text-xs text-text-muted">Powers chat routing, the GPU drawer, and automatic shutdown on exit</div>
@@ -292,10 +292,10 @@
           </div>
         </div>
 
-        <div class="bg-card border border-hairline rounded-xl p-5 space-y-3">
-          <div class="flex items-center justify-between">
+        <div class="bg-card border border-hairline rounded-xl p-3.5 sm:p-5 space-y-3 min-w-0">
+          <div class="flex items-center justify-between gap-2">
             <div class="text-sm font-medium text-text">Chat endpoints</div>
-            <button type="button" onclick={startAddProfile} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg">
+            <button type="button" onclick={startAddProfile} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg shrink-0">
               {addingNew ? 'Cancel' : '+ Add endpoint'}
             </button>
           </div>
@@ -307,12 +307,14 @@
                 <input bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               </div>
               <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
-              <div class="flex flex-wrap gap-2">
-                <input type="password" bind:value={epKey} placeholder="API key for this profile" class="flex-1 min-w-[200px] h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
-                <button type="button" disabled={testingEp} onclick={() => testEndpoint()} class="h-9 px-3 rounded-lg bg-raised border border-hairline text-text hover:bg-card disabled:opacity-50">
-                  {testingEp ? 'Testing…' : 'Test connection'}
-                </button>
-                <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input type="password" bind:value={epKey} placeholder="API key for this profile" class="w-full sm:flex-1 min-w-0 h-10 sm:h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <div class="grid grid-cols-2 sm:flex gap-2 shrink-0">
+                  <button type="button" disabled={testingEp} onclick={() => testEndpoint()} class="h-10 sm:h-9 px-3 rounded-lg bg-raised border border-hairline text-text hover:bg-card disabled:opacity-50 whitespace-nowrap">
+                    {testingEp ? 'Testing…' : 'Test connection'}
+                  </button>
+                  <button type="button" onclick={saveProfileEdits} class="h-10 sm:h-9 px-4 rounded-lg bg-accent text-white font-medium whitespace-nowrap">Add</button>
+                </div>
               </div>
               <textarea bind:value={epNote} rows="2" placeholder="Profile notes (e.g. favorite model IDs)" class="w-full p-2.5 bg-card border border-hairline rounded-lg font-mono text-[11px] text-text-sec outline-none"></textarea>
               {#if testEpResult}
@@ -349,35 +351,35 @@
               {@const hasKey = hasSecretRef(p.secretKeyName)}
               {@const ownSlot = baseSlotOf(p.secretKeyName || (p.providerType === 'openrouter' ? 'api_key_openrouter' : p.providerType === 'workers_ai' ? 'api_key_workers_ai' : 'api_key_custom'))}
               {@const ownKeys = secretSlots[ownSlot] ?? []}
-              <div class="rounded-lg border {p.isActive ? 'bg-raised border-hairline' : 'bg-bg/40 border-[#292b30]'}">
-                <div class="h-11 px-3 flex items-center justify-between gap-2">
-                  <button type="button" onclick={() => activate(p.id)} class="flex items-center gap-3 min-w-0 flex-1 text-left">
+              <div class="rounded-lg border overflow-hidden min-w-0 {p.isActive ? 'bg-raised border-hairline' : 'bg-bg/40 border-[#292b30]'}">
+                <div class="min-h-11 px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
+                  <button type="button" onclick={() => activate(p.id)} class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 text-left">
                     <span class="w-1.5 h-1.5 rounded-full {p.isActive ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
-                    <span class="text-[13.5px] {p.isActive ? 'text-text font-medium' : 'text-text-sec'} w-28 shrink-0 truncate">{p.name}</span>
+                    <span class="text-[13.5px] {p.isActive ? 'text-text font-medium' : 'text-text-sec'} sm:w-28 sm:shrink-0 truncate">{p.name}</span>
                     <span class="text-xs font-mono text-text-muted truncate hidden sm:inline">{p.baseUrl || p.providerType}</span>
                   </button>
-                  <div class="flex items-center gap-3 shrink-0 text-xs font-mono">
-                    <span class="{hasKey ? 'text-live' : 'text-text-muted'} max-w-[140px] truncate" title={secretRefLabel(p.secretKeyName)}>
+                  <div class="flex items-center gap-2 sm:gap-3 shrink-0 text-xs font-mono">
+                    <span class="{hasKey ? 'text-live' : 'text-text-muted'} hidden sm:inline max-w-[140px] truncate" title={secretRefLabel(p.secretKeyName)}>
                       {hasKey ? (p.secretKeyName.includes('::') ? secretRefLabel(p.secretKeyName) : 'Key saved') : 'No key'}
                     </span>
-                    <button type="button" onclick={() => startEditProfile(p)} class="text-text-sec hover:text-text font-sans">
+                    <button type="button" onclick={() => startEditProfile(p)} class="px-2 py-1 rounded bg-bg/60 sm:bg-transparent border border-hairline sm:border-0 text-text-sec hover:text-text font-sans">
                       {editingId === p.id ? 'Close' : 'Edit'}
                     </button>
                   </div>
                 </div>
 
                 {#if editingId === p.id}
-                  <div class="px-3 pb-3 pt-2 border-t border-[#292b30] space-y-2.5 text-xs">
+                  <div class="px-2.5 sm:px-3 pb-3 pt-2.5 border-t border-[#292b30] space-y-2.5 text-xs min-w-0">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <input bind:value={epName} placeholder="Name" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-                      <input bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                      <input bind:value={epName} placeholder="Name" class="w-full min-w-0 h-10 sm:h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                      <input bind:value={epModel} placeholder="Model ID (optional)" class="w-full min-w-0 h-10 sm:h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                     </div>
-                    <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
-                    <div class="flex flex-wrap gap-2">
+                    <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full min-w-0 h-10 sm:h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                    <div class="flex flex-col sm:flex-row gap-2 min-w-0">
                       <select
                         bind:value={epSecretRef}
                         aria-label="Profile API key"
-                        class="flex-1 min-w-[200px] h-8 px-2 bg-bg border border-hairline rounded-lg text-xs text-text outline-none"
+                        class="w-full sm:flex-1 min-w-0 h-10 sm:h-8 px-2 bg-bg border border-hairline rounded-lg text-xs text-text outline-none"
                       >
                         <option value="">No API key</option>
                         {#each ownKeys as entry (entry.id)}
@@ -385,15 +387,17 @@
                         {/each}
                         <option value="__new__">+ Add new key…</option>
                       </select>
-                      <button type="button" disabled={testingEp} onclick={() => testEndpoint(p.id)} class="h-8 px-3 rounded-lg bg-bg border border-hairline text-text hover:bg-card disabled:opacity-50">
-                        {testingEp ? 'Testing…' : 'Test connection'}
-                      </button>
-                      <button type="button" onclick={saveProfileEdits} class="h-8 px-3.5 rounded-lg bg-accent text-white font-medium">Save</button>
+                      <div class="grid grid-cols-2 sm:flex gap-2 shrink-0">
+                        <button type="button" disabled={testingEp} onclick={() => testEndpoint(p.id)} class="h-10 sm:h-8 px-3 rounded-lg bg-bg border border-hairline text-text hover:bg-card disabled:opacity-50 whitespace-nowrap">
+                          {testingEp ? 'Testing…' : 'Test connection'}
+                        </button>
+                        <button type="button" onclick={saveProfileEdits} class="h-10 sm:h-8 px-3.5 rounded-lg bg-accent text-white font-medium whitespace-nowrap">Save</button>
+                      </div>
                     </div>
                     {#if epSecretRef === '__new__'}
                       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input bind:value={epKeyLabel} placeholder="Key label (e.g. {p.name})" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-                        <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                        <input bind:value={epKeyLabel} placeholder="Key label (e.g. {p.name})" class="w-full min-w-0 h-10 sm:h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                        <input type="password" bind:value={epKey} placeholder="Paste new API key" class="w-full min-w-0 sm:col-span-2 h-10 sm:h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                       </div>
                     {/if}
                     <div class="space-y-1">
@@ -480,9 +484,9 @@
         <div class="space-y-4">
           {#each profiles as p (p.id)}
             <div class="bg-card border border-hairline rounded-xl p-4 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-text">{p.name}</span>
-                <span class="text-xs font-mono text-text-muted">{p.modelId || p.providerType}</span>
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <span class="text-sm font-medium text-text shrink-0">{p.name}</span>
+                <span class="text-xs font-mono text-text-muted truncate min-w-0">{p.modelId || p.providerType}</span>
               </div>
               <textarea
                 value={p.modelSpell}
@@ -531,9 +535,9 @@
             <div class="text-sm font-medium text-text">LAN PIN lock (for phone on Wi-Fi)</div>
             <div class="text-xs text-text-muted">Localhost (127.0.0.1) is always unlocked. Leave blank and save to disable.</div>
           </div>
-          <div class="flex gap-2">
-            <input type="password" bind:value={lanPin} placeholder="Enter PIN (or blank to disable)" class="flex-1 h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none" />
-            <button type="button" onclick={savePin} class="h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium">Update PIN</button>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="password" bind:value={lanPin} placeholder="Enter PIN (or blank to disable)" class="w-full sm:flex-1 min-w-0 h-10 sm:h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none" />
+            <button type="button" onclick={savePin} class="h-10 sm:h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium shrink-0">Update PIN</button>
           </div>
         </div>
       {/if}

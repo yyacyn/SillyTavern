@@ -188,7 +188,7 @@
           onclick={() => (menuOpen = false)}
           class="fixed inset-0 z-30 cursor-default"
         ></button>
-        <div class="fixed sm:absolute right-2.5 sm:right-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-auto sm:mt-2 w-[calc(100vw-20px)] sm:w-80 max-w-80 bg-card border border-hairline rounded-xl p-3 shadow-2xl z-40 space-y-3 text-xs">
+        <div class="fixed sm:absolute right-2.5 sm:right-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-auto sm:mt-2 w-[calc(100vw-20px)] sm:w-80 max-w-80 max-h-[calc(100dvh-4.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain bg-card border border-hairline rounded-xl p-3 shadow-2xl z-40 space-y-3 text-xs">
           {#if activeProfile}
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
