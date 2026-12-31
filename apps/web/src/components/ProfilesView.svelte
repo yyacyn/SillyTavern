@@ -81,6 +81,8 @@
   let epModel = $state('');
   let epKey = $state('');
   let addingNew = $state(false);
+  let testingEp = $state(false);
+  let testEpResult = $state<{ ok: boolean; latencyMs: number; models: string[]; error?: string } | null>(null);
 
   $effect(() => {
     gatewayUrl = config?.colab_gateway_url?.url ?? '';
@@ -94,6 +96,7 @@
     epUrl = p.baseUrl;
     epModel = p.modelId;
     epKey = '';
+    testEpResult = null;
   }
 
   function startAddProfile() {
@@ -103,6 +106,27 @@
     epUrl = '';
     epModel = '';
     epKey = '';
+    testEpResult = null;
+  }
+
+  async function testEndpoint(profileId?: string) {
+    testingEp = true;
+    testEpResult = null;
+    try {
+      const res = await api.testProfile({
+        profileId,
+        baseUrl: epUrl.trim(),
+        apiKey: epKey.trim() || undefined,
+      });
+      testEpResult = res;
+      if (res.ok && !epModel.trim() && res.models[0]) {
+        epModel = res.models[0];
+      }
+    } catch (e: any) {
+      testEpResult = { ok: false, latencyMs: 0, models: [], error: e?.message ?? 'Test failed' };
+    } finally {
+      testingEp = false;
+    }
   }
 
   async function saveProfileEdits() {
@@ -243,15 +267,29 @@
             <div class="p-3.5 rounded-lg bg-bg border border-hairline space-y-2.5 text-xs">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input bind:value={epName} placeholder="Profile name (e.g. OpenRouter)" class="h-9 px-3 bg-card border border-hairline rounded-lg text-text outline-none" />
-                <input bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <input list="ep-models-list" bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               </div>
               <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
-              <div class="flex gap-2">
-                <input type="password" bind:value={epKey} placeholder="API key (saved in secrets.json)" class="flex-1 h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+              <div class="flex flex-wrap gap-2">
+                <input type="password" bind:value={epKey} placeholder="API key (saved in secrets.json)" class="flex-1 min-w-[180px] h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <button type="button" disabled={testingEp} onclick={() => testEndpoint()} class="h-9 px-3 rounded-lg bg-raised border border-hairline text-text hover:bg-card disabled:opacity-50">
+                  {testingEp ? 'Testing…' : 'Test connection'}
+                </button>
                 <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
               </div>
+              {#if testEpResult}
+                <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
+                  {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
+                </div>
+              {/if}
             </div>
           {/if}
+
+          <datalist id="ep-models-list">
+            {#each testEpResult?.models ?? [] as m (m)}
+              <option value={m}></option>
+            {/each}
+          </datalist>
 
           <div class="space-y-1.5">
             {#each profiles as p (p.id)}
@@ -275,18 +313,38 @@
                   <div class="px-3 pb-3 pt-2 border-t border-[#292b30] space-y-2.5 text-xs">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input bind:value={epName} placeholder="Name" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-                      <input bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                      <input list="ep-models-list" bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                     </div>
                     <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                       <input
                         type="password"
                         bind:value={epKey}
                         placeholder={hasKey ? '•••••••••••••••• (enter new key to replace)' : `Paste API key (${p.secretKeyName})`}
-                        class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none"
+                        class="flex-1 min-w-[180px] h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none"
                       />
+                      <button type="button" disabled={testingEp} onclick={() => testEndpoint(p.id)} class="h-8 px-3 rounded-lg bg-bg border border-hairline text-text hover:bg-card disabled:opacity-50">
+                        {testingEp ? 'Testing…' : 'Test connection'}
+                      </button>
                       <button type="button" onclick={saveProfileEdits} class="h-8 px-3.5 rounded-lg bg-accent text-white font-medium">Save</button>
                     </div>
+                    {#if testEpResult}
+                      <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
+                        {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
+                      </div>
+                      {#if testEpResult.ok && testEpResult.models.length > 0}
+                        <select
+                          value={epModel}
+                          onchange={(e) => (epModel = e.currentTarget.value)}
+                          class="w-full h-8 px-2 bg-bg border border-hairline rounded-lg font-mono text-[11px] text-text outline-none"
+                        >
+                          <option value="">Pick from {testEpResult.models.length} available models…</option>
+                          {#each testEpResult.models as m (m)}
+                            <option value={m}>{m}</option>
+                          {/each}
+                        </select>
+                      {/if}
+                    {/if}
                   </div>
                 {/if}
               </div>

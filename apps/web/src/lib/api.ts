@@ -90,6 +90,11 @@ export const api = {
   updateProfile: (id: string, payload: Record<string, unknown>) =>
     req<ModelProfile>(`/api/profiles/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   activateProfile: (id: string) => req<ModelProfile>(`/api/profiles/${id}/activate`, { method: 'POST' }),
+  testProfile: (payload: { profileId?: string; baseUrl?: string; apiKey?: string; secretKeyName?: string }) =>
+    req<{ ok: boolean; status?: number; latencyMs: number; models: string[]; error?: string }>('/api/profiles/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   updatePreset: (id: string, payload: Record<string, unknown>) =>
     req<Preset>(`/api/presets/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   setSecret: (key: string, value: string) =>

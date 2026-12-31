@@ -6,6 +6,7 @@ import {
   activateSecretEntry,
   addSecretEntry,
   deleteSecretEntry,
+  getSecret,
   listSecretSlots,
   listSecretStatuses,
   setSecret,
@@ -58,6 +59,86 @@ profileRoutes.delete('/secrets/:slot/:id', async (c) => {
   const ok = deleteSecretEntry(c.req.param('slot'), c.req.param('id'));
   if (!ok) return c.json({ error: 'Key not found' }, 404);
   return c.json({ ok: true, secretSlots: listSecretSlots() });
+});
+
+profileRoutes.post('/profiles/test', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const profileId = typeof body?.profileId === 'string' ? body.profileId : '';
+  const profile = profileId ? await prisma.modelProfile.findUnique({ where: { id: profileId } }) : null;
+
+  const rawBase = String(body?.baseUrl ?? profile?.baseUrl ?? '').trim();
+  if (!rawBase) {
+    return c.json({ ok: false, latencyMs: 0, models: [], error: 'Base URL is empty.' }, 400);
+  }
+
+  const secretKey = String(body?.secretKeyName ?? profile?.secretKeyName ?? '').trim();
+  const apiKey =
+    (typeof body?.apiKey === 'string' && body.apiKey.trim()) ||
+    (secretKey ? getSecret(secretKey) : '') ||
+    getSecret('api_key_custom') ||
+    getSecret('GATEWAY_API_KEY') ||
+    '';
+
+  const base = rawBase.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+  const candidates = /\/v\d+$/i.test(base) ? [`${base}/models`] : [`${base}/models`, `${base}/v1/models`];
+  const headers: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const started = performance.now();
+  let lastStatus = 0;
+  let lastError = '';
+
+  for (const url of candidates) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const res = await fetch(url, { method: 'GET', headers, signal: ac.signal });
+      clearTimeout(timer);
+      const latencyMs = Math.round(performance.now() - started);
+      lastStatus = res.status;
+      if (res.status === 404 && url !== candidates[candidates.length - 1]) {
+        continue;
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        return c.json({
+          ok: false,
+          status: res.status,
+          latencyMs,
+          models: [],
+          error: `HTTP ${res.status}: ${text.slice(0, 160) || res.statusText}`,
+        });
+      }
+      const data = (await res.json().catch(() => null)) as any;
+      const rawList: any[] = Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.models)
+          ? data.models
+          : Array.isArray(data)
+            ? data
+            : [];
+      const models = Array.from(
+        new Set(
+          rawList
+            .map((m) => (typeof m === 'string' ? m : String(m?.id ?? m?.name ?? '')))
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      ).sort((a, b) => a.localeCompare(b));
+      return c.json({ ok: true, status: res.status, latencyMs, models });
+    } catch (err: any) {
+      clearTimeout(timer);
+      lastError = err?.name === 'AbortError' ? 'Timed out (8s)' : (err?.message ?? 'Request failed');
+    }
+  }
+
+  return c.json({
+    ok: false,
+    status: lastStatus || undefined,
+    latencyMs: Math.round(performance.now() - started),
+    models: [],
+    error: lastError || 'Connection failed',
+  });
 });
 
 profileRoutes.post('/profiles', async (c) => {

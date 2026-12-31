@@ -322,7 +322,9 @@
 <div class="h-dvh w-screen flex flex-col overflow-hidden bg-deep text-text pt-[env(safe-area-inset-top)]">
   <TopBar
     {activeSection}
+    {profiles}
     {activeProfile}
+    colabGatewayUrl={appConfig?.colab_gateway_url?.url ?? ''}
     {gpuStatus}
     {sidebarOpen}
     {inspectorOpen}
@@ -330,6 +332,16 @@
     onOpenGpuDrawer={() => {
       gpuDrawerOpen = true;
       refreshGpuStatus();
+    }}
+    onActivateProfile={async (id) => {
+      await api.activateProfile(id);
+      await bootstrap();
+      showToast('Switched active profile');
+    }}
+    onSelectModel={async (profileId, modelId) => {
+      await api.updateProfile(profileId, { modelId });
+      await bootstrap();
+      showToast(`Model set to ${modelId}`);
     }}
     onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
     onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
