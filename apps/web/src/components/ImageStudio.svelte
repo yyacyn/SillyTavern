@@ -41,7 +41,6 @@
   let seed = $state(-1);
   let width = $state(1024);
   let height = $state(1024);
-  let apiName = $state('');
 
   let endpointChoice = $state<'default' | 'colab' | 'custom'>('default');
   let customUrl = $state('');
@@ -180,7 +179,6 @@
         height,
         kind: mode,
         endpointUrl: resolvedEndpointParam(),
-        apiName: apiName.trim() || undefined,
       });
       if (res.asset) {
         assets = [res.asset, ...assets];
@@ -445,12 +443,6 @@
           class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text outline-none focus:border-text-muted"
         />
       {/if}
-      <input
-        type="text"
-        bind:value={apiName}
-        placeholder="API route (auto: /edit or /generate)"
-        class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text-sec placeholder:text-text-muted outline-none focus:border-text-muted"
-      />
     </div>
 
     <!-- Steps / Seed / Size -->

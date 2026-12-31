@@ -84,9 +84,18 @@ export async function runGradioGenerate(input: GradioGenerateInput): Promise<Gra
   if (keys.length === 0) throw new Error('Gradio endpoint exposed no named API routes.');
 
   const hasRefs = (input.refFilePaths?.length ?? 0) > 0;
+  const acceptsImage = (spec: any) =>
+    Array.isArray(spec?.parameters) &&
+    spec.parameters.some((p: any) => {
+      const n = String(p?.parameter_name ?? '').toLowerCase();
+      const comp = String(p?.component ?? '').toLowerCase();
+      return n === 'input_image' || n === 'image' || comp === 'image' || comp === 'gallery';
+    });
   const requested = input.endpoint
     ? (input.endpoint.startsWith('/') ? input.endpoint : `/${input.endpoint}`)
-    : (hasRefs && endpoints['/edit'] ? '/edit' : endpoints['/generate'] ? '/generate' : keys[0]);
+    : hasRefs
+      ? (endpoints['/edit'] ? '/edit' : keys.find((k) => acceptsImage(endpoints[k])) ?? keys[0])
+      : (endpoints['/generate'] ? '/generate' : keys.find((k) => !acceptsImage(endpoints[k])) ?? keys[0]);
   const chosenKey = endpoints[requested] ? requested : keys[0];
   const endpointSpec = endpoints[chosenKey];
   const actualName = chosenKey.replace(/^\/+/, '');
