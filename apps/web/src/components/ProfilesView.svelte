@@ -18,61 +18,20 @@
     onRefresh: () => void;
   } = $props();
 
-  let subTab = $state<'connections' | 'keys' | 'spells' | 'personas' | 'data'>('connections');
+  let subTab = $state<'connections' | 'spells' | 'personas' | 'data'>('connections');
   let gatewayUrl = $state('');
   let gatewayKey = $state('');
   let mediaUrl = $state('');
+  let mediaSlot = $derived(
+    mediaUrl.includes('huggingface') || mediaUrl.includes('hf.space')
+      ? 'api_key_sd_huggingface'
+      : 'api_key_sd_custom',
+  );
   let mediaKey = $state('');
+  let mediaKeyLabel = $state('');
   let lanPin = $state('');
   let statusMsg = $state('');
   let importing = $state(false);
-
-  // Multi-key manager state
-  let addingSlot = $state<string | null>(null);
-  let newKeyLabel = $state('');
-  let newKeyValue = $state('');
-  let newCustomSlot = $state('');
-
-  const SLOT_GROUPS: Array<{ title: string; slots: Array<{ key: string; name: string }> }> = [
-    {
-      title: 'Main chat API keys',
-      slots: [
-        { key: 'api_key_custom', name: 'Custom / Colab / Kobold' },
-        { key: 'api_key_openrouter', name: 'OpenRouter' },
-        { key: 'api_key_workers_ai', name: 'Cloudflare Workers AI' },
-        { key: 'api_key_huggingface', name: 'HuggingFace (Chat)' },
-      ],
-    },
-    {
-      title: 'Image & media gen API keys',
-      slots: [
-        { key: 'api_key_sd_huggingface', name: 'HuggingFace Space (Image Gen)' },
-        { key: 'api_key_sd_custom', name: 'Custom Image Gen' },
-      ],
-    },
-  ];
-
-  async function addKeyToSlot(slot: string) {
-    if (!newKeyValue.trim()) return;
-    await api.addSecretEntry(slot, newKeyLabel.trim(), newKeyValue.trim());
-    newKeyLabel = '';
-    newKeyValue = '';
-    addingSlot = null;
-    statusMsg = `Added key to ${slot}`;
-    onRefresh();
-  }
-
-  async function activateKey(slot: string, id: string) {
-    await api.activateSecretEntry(slot, id);
-    statusMsg = `Switched active key for ${slot}`;
-    onRefresh();
-  }
-
-  async function removeKey(slot: string, id: string) {
-    await api.deleteSecretEntry(slot, id);
-    statusMsg = `Removed key from ${slot}`;
-    onRefresh();
-  }
 
   // Selected chat profile editor + add new endpoint state
   let editingId = $state<string | null>(null);
@@ -80,17 +39,17 @@
   let epUrl = $state('');
   let epModel = $state('');
   let epSecretRef = $state('');
+  let epSlot = $state('api_key_custom');
   let epKey = $state('');
   let epKeyLabel = $state('');
   let addingNew = $state(false);
   let testingEp = $state(false);
   let testEpResult = $state<{ ok: boolean; latencyMs: number; models: string[]; error?: string } | null>(null);
 
-  let slotEntriesList = $derived(
-    Object.entries(secretSlots)
-      .filter(([, entries]) => entries.length > 0)
-      .sort(([a], [b]) => a.localeCompare(b)),
-  );
+  function baseSlotOf(ref: string): string {
+    const sep = ref.indexOf('::');
+    return sep > 0 ? ref.slice(0, sep) : (ref || 'api_key_custom');
+  }
 
   function hasSecretRef(ref: string): boolean {
     if (!ref) return false;
@@ -127,6 +86,7 @@
     epUrl = p.baseUrl;
     epModel = p.modelId;
     epSecretRef = p.secretKeyName || '';
+    epSlot = baseSlotOf(p.secretKeyName || (p.providerType === 'openrouter' ? 'api_key_openrouter' : p.providerType === 'workers_ai' ? 'api_key_workers_ai' : 'api_key_custom'));
     epKey = '';
     epKeyLabel = '';
     testEpResult = null;
@@ -138,7 +98,8 @@
     epName = '';
     epUrl = '';
     epModel = '';
-    epSecretRef = 'api_key_custom';
+    epSlot = 'api_key_custom';
+    epSecretRef = '__new__';
     epKey = '';
     epKeyLabel = '';
     testEpResult = null;
@@ -176,7 +137,7 @@
         name: epName.trim(),
         baseUrl: epUrl.trim(),
         modelId: epModel.trim(),
-        secretKeyName: isNewKey ? 'api_key_custom' : epSecretRef,
+        secretKeyName: isNewKey ? epSlot : epSecretRef,
         ...(isNewKey && epKey.trim()
           ? { apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() }
           : {}),
@@ -194,7 +155,7 @@
       baseUrl: epUrl.trim(),
       modelId: epModel.trim(),
       ...(isNewKey
-        ? (epKey.trim() ? { apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() } : {})
+        ? (epKey.trim() ? { secretKeyName: epSlot, apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() } : {})
         : { secretKeyName: epSecretRef }),
     });
     epKey = '';
@@ -211,10 +172,23 @@
       gatewayKey = '';
     }
     if (mediaKey.trim()) {
-      await api.setSecret('IMAGE_API_KEY', mediaKey.trim());
+      await api.addSecretEntry(mediaSlot, mediaKeyLabel.trim() || 'image-gen', mediaKey.trim());
       mediaKey = '';
+      mediaKeyLabel = '';
     }
-    statusMsg = 'Saved connection settings and API keys';
+    statusMsg = 'Saved connection settings';
+    onRefresh();
+  }
+
+  async function activateMediaKey(id: string) {
+    await api.activateSecretEntry(mediaSlot, id);
+    statusMsg = 'Switched active image gen key';
+    onRefresh();
+  }
+
+  async function removeMediaKey(id: string) {
+    await api.deleteSecretEntry(mediaSlot, id);
+    statusMsg = 'Removed image gen key';
     onRefresh();
   }
 
@@ -256,7 +230,7 @@
   <!-- Settings Nav (horizontal strip on mobile, sidebar on desktop) -->
   <aside class="w-full md:w-64 shrink-0 bg-deep border-b md:border-b-0 md:border-r border-hairline p-2.5 md:p-4 flex md:flex-col gap-1 overflow-x-auto select-none">
     <div class="hidden md:block px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
-    {#each [['connections', 'Connections'], ['keys', 'API keys'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
+    {#each [['connections', 'Connections'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
       <button
         type="button"
         onclick={() => (subTab = id as typeof subTab)}
@@ -280,7 +254,7 @@
       {#if subTab === 'connections'}
         <div>
           <h2 class="text-[22px] font-medium text-text">Connections</h2>
-          <p class="text-[13.5px] text-text-sec mt-1">OpenAI-compatible endpoints and API keys. Secrets stay on disk in data/secrets.json.</p>
+          <p class="text-[13.5px] text-text-sec mt-1">Each profile owns its own API key and endpoint.</p>
         </div>
 
         <div class="bg-card border border-hairline rounded-xl p-5 space-y-4">
@@ -290,7 +264,7 @@
           </div>
           <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
             <div class="md:col-span-3 space-y-1.5">
-              <label class="text-xs text-text-sec">Gateway URL</label>
+              <span class="text-xs text-text-sec block">Gateway URL</span>
               <input bind:value={gatewayUrl} placeholder="https://your-domain.ngrok-free.dev" class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
             </div>
             <div class="md:col-span-2 space-y-1.5">
@@ -305,11 +279,17 @@
 
         <div class="bg-card border border-hairline rounded-xl p-5 space-y-3">
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-text">Chat endpoints &amp; API keys</div>
+            <div class="text-sm font-medium text-text">Chat endpoints</div>
             <button type="button" onclick={startAddProfile} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg">
               {addingNew ? 'Cancel' : '+ Add endpoint'}
             </button>
           </div>
+
+          <datalist id="ep-models-list">
+            {#each testEpResult?.models ?? [] as m (m)}
+              <option value={m}></option>
+            {/each}
+          </datalist>
 
           {#if addingNew}
             <div class="p-3.5 rounded-lg bg-bg border border-hairline space-y-2.5 text-xs">
@@ -319,33 +299,12 @@
               </div>
               <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               <div class="flex flex-wrap gap-2">
-                <select
-                  bind:value={epSecretRef}
-                  aria-label="API key"
-                  class="flex-1 min-w-[200px] h-9 px-2.5 bg-card border border-hairline rounded-lg text-xs text-text outline-none"
-                >
-                  <option value="">No API key</option>
-                  {#each slotEntriesList as [slot, entries] (slot)}
-                    <optgroup label={slot}>
-                      <option value={slot}>{slot} (active key)</option>
-                      {#each entries as entry (entry.id)}
-                        <option value={`${slot}::${entry.id}`}>{entry.label}{entry.active ? ' (active)' : ''}</option>
-                      {/each}
-                    </optgroup>
-                  {/each}
-                  <option value="__new__">+ Add new key…</option>
-                </select>
+                <input type="password" bind:value={epKey} placeholder="API key for this profile" class="flex-1 min-w-[200px] h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
                 <button type="button" disabled={testingEp} onclick={() => testEndpoint()} class="h-9 px-3 rounded-lg bg-raised border border-hairline text-text hover:bg-card disabled:opacity-50">
                   {testingEp ? 'Testing…' : 'Test connection'}
                 </button>
                 <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
               </div>
-              {#if epSecretRef === '__new__'}
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input bind:value={epKeyLabel} placeholder="Key label (e.g. unorouter)" class="h-9 px-3 bg-card border border-hairline rounded-lg text-text outline-none" />
-                  <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
-                </div>
-              {/if}
               {#if testEpResult}
                 <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
                   {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
@@ -354,15 +313,11 @@
             </div>
           {/if}
 
-          <datalist id="ep-models-list">
-            {#each testEpResult?.models ?? [] as m (m)}
-              <option value={m}></option>
-            {/each}
-          </datalist>
-
           <div class="space-y-1.5">
             {#each profiles as p (p.id)}
               {@const hasKey = hasSecretRef(p.secretKeyName)}
+              {@const ownSlot = baseSlotOf(p.secretKeyName || (p.providerType === 'openrouter' ? 'api_key_openrouter' : p.providerType === 'workers_ai' ? 'api_key_workers_ai' : 'api_key_custom'))}
+              {@const ownKeys = secretSlots[ownSlot] ?? []}
               <div class="rounded-lg border {p.isActive ? 'bg-raised border-hairline' : 'bg-bg/40 border-[#292b30]'}">
                 <div class="h-11 px-3 flex items-center justify-between gap-2">
                   <button type="button" onclick={() => activate(p.id)} class="flex items-center gap-3 min-w-0 flex-1 text-left">
@@ -390,17 +345,12 @@
                     <div class="flex flex-wrap gap-2">
                       <select
                         bind:value={epSecretRef}
-                        aria-label="API key"
+                        aria-label="Profile API key"
                         class="flex-1 min-w-[200px] h-8 px-2 bg-bg border border-hairline rounded-lg text-xs text-text outline-none"
                       >
                         <option value="">No API key</option>
-                        {#each slotEntriesList as [slot, entries] (slot)}
-                          <optgroup label={slot}>
-                            <option value={slot}>{slot} (active key)</option>
-                            {#each entries as entry (entry.id)}
-                              <option value={`${slot}::${entry.id}`}>{entry.label}{entry.active ? ' (active)' : ''}</option>
-                            {/each}
-                          </optgroup>
+                        {#each ownKeys as entry (entry.id)}
+                          <option value={`${ownSlot}::${entry.id}`}>{entry.label}</option>
                         {/each}
                         <option value="__new__">+ Add new key…</option>
                       </select>
@@ -411,7 +361,7 @@
                     </div>
                     {#if epSecretRef === '__new__'}
                       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input bind:value={epKeyLabel} placeholder="Key label (e.g. unorouter)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                        <input bind:value={epKeyLabel} placeholder="Key label (e.g. {p.name})" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
                         <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                       </div>
                     {/if}
@@ -442,20 +392,34 @@
         <div class="bg-card border border-hairline rounded-xl p-5 space-y-3">
           <div>
             <div class="text-sm font-medium text-text">Image and video generation</div>
-            <div class="text-xs text-text-muted">HF Space / Gradio URL and API key (falls back to GATEWAY_API_KEY for your Colab tunnel)</div>
+            <div class="text-xs text-text-muted">HF Space / Gradio URL and its keys (falls back to GATEWAY_API_KEY for Colab)</div>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
-            <div class="md:col-span-3 space-y-1.5">
-              <span class="text-xs text-text-sec block">Endpoint URL</span>
-              <input bind:value={mediaUrl} placeholder="HF Space URL or Colab gateway" class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
+          <div class="space-y-1.5">
+            <span class="text-xs text-text-sec block">Endpoint URL</span>
+            <input bind:value={mediaUrl} placeholder="HF Space URL or Colab gateway" class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
+          </div>
+
+          {#if (secretSlots[mediaSlot] ?? []).length > 0}
+            <div class="space-y-1 pt-1">
+              <div class="text-[11px] font-mono text-text-muted">Saved keys ({mediaSlot})</div>
+              {#each secretSlots[mediaSlot] ?? [] as entry (entry.id)}
+                <div class="h-8 px-3 rounded-lg flex items-center justify-between gap-2 text-xs {entry.active ? 'bg-raised border border-hairline' : 'bg-bg/50 border border-[#292b30]'}">
+                  <button type="button" onclick={() => activateMediaKey(entry.id)} class="flex items-center gap-2 min-w-0 flex-1 text-left">
+                    <span class="w-1.5 h-1.5 rounded-full {entry.active ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
+                    <span class="{entry.active ? 'text-text font-medium' : 'text-text-sec'} truncate">{entry.label}</span>
+                  </button>
+                  <div class="flex items-center gap-3 text-[11px] shrink-0">
+                    <span class="font-mono {entry.active ? 'text-live' : 'text-text-muted'}">{entry.active ? 'Active' : 'Use'}</span>
+                    <button type="button" onclick={() => removeMediaKey(entry.id)} class="text-text-muted hover:text-danger">Delete</button>
+                  </div>
+                </div>
+              {/each}
             </div>
-            <div class="md:col-span-2 space-y-1.5">
-              <div class="flex justify-between text-xs">
-                <span class="font-mono text-text-sec">IMAGE_API_KEY</span>
-                <span class="font-mono {secrets.IMAGE_API_KEY ? 'text-live' : 'text-text-muted'}">{secrets.IMAGE_API_KEY ? 'Key saved' : 'Unset'}</span>
-              </div>
-              <input type="password" bind:value={mediaKey} placeholder={secrets.IMAGE_API_KEY ? '••••••••••••••••' : 'HF token or image API key'} class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
-            </div>
+          {/if}
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
+            <input bind:value={mediaKeyLabel} placeholder="New key label (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+            <input type="password" bind:value={mediaKey} placeholder="Paste new image gen API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
           </div>
         </div>
 
@@ -463,87 +427,6 @@
           <button type="button" onclick={saveGateway} class="h-9 px-5 rounded-lg bg-accent text-white text-[13px] font-medium hover:brightness-110">
             Save changes
           </button>
-        </div>
-      {:else if subTab === 'keys'}
-        <div>
-          <h2 class="text-[22px] font-medium text-text">API keys</h2>
-          <p class="text-[13.5px] text-text-sec mt-1">Each provider or image generator can hold multiple labeled keys. Click a key to make it active.</p>
-        </div>
-
-        {#each SLOT_GROUPS as group}
-          <div class="space-y-3">
-            <div class="text-xs font-medium text-text-muted">{group.title}</div>
-            {#each group.slots as slot}
-              {@const entries = secretSlots[slot.key] ?? []}
-              <div class="bg-card border border-hairline rounded-xl p-4 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <div>
-                    <div class="text-sm font-medium text-text">{slot.name}</div>
-                    <div class="text-[11.5px] font-mono text-text-muted">{slot.key} · {entries.length} key{entries.length === 1 ? '' : 's'}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onclick={() => {
-                      addingSlot = addingSlot === slot.key ? null : slot.key;
-                      newKeyLabel = '';
-                      newKeyValue = '';
-                    }}
-                    class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg"
-                  >
-                    {addingSlot === slot.key ? 'Cancel' : '+ Add key'}
-                  </button>
-                </div>
-
-                {#if addingSlot === slot.key}
-                  <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1 text-xs">
-                    <input bind:value={newKeyLabel} placeholder="Label (e.g. colab, main)" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-                    <input type="password" bind:value={newKeyValue} placeholder="Paste API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
-                    <button type="button" onclick={() => addKeyToSlot(slot.key)} class="h-8 px-3 rounded-lg bg-accent text-white font-medium">Save</button>
-                  </div>
-                {/if}
-
-                {#if entries.length > 0}
-                  <div class="space-y-1">
-                    {#each entries as entry (entry.id)}
-                      <div class="h-9 px-3 rounded-lg flex items-center justify-between gap-2 {entry.active ? 'bg-raised border border-hairline' : 'bg-bg/50 border border-[#292b30]'}">
-                        <button type="button" onclick={() => activateKey(slot.key, entry.id)} class="flex items-center gap-2.5 min-w-0 flex-1 text-left">
-                          <span class="w-1.5 h-1.5 rounded-full {entry.active ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
-                          <span class="text-xs {entry.active ? 'text-text font-medium' : 'text-text-sec'} truncate">{entry.label}</span>
-                        </button>
-                        <div class="flex items-center gap-3 text-[11.5px] font-mono shrink-0">
-                          <span class="{entry.active ? 'text-live' : 'text-text-muted'}">{entry.active ? 'Active' : 'Use'}</span>
-                          <button type="button" onclick={() => removeKey(slot.key, entry.id)} class="text-text-muted hover:text-danger font-sans">Delete</button>
-                        </div>
-                      </div>
-                    {/each}
-                  </div>
-                {:else}
-                  <div class="text-xs text-text-muted">No keys stored in this slot.</div>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {/each}
-
-        <!-- Add custom key slot for future models -->
-        <div class="bg-card border border-hairline rounded-xl p-4 space-y-2.5">
-          <div class="text-sm font-medium text-text">Add key for another model / provider</div>
-          <div class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
-            <input bind:value={newCustomSlot} placeholder="Slot (e.g. api_key_video)" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
-            <input bind:value={newKeyLabel} placeholder="Label" class="sm:col-span-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
-            <input type="password" bind:value={newKeyValue} placeholder="API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
-            <button
-              type="button"
-              onclick={() => {
-                if (!newCustomSlot.trim() || !newKeyValue.trim()) return;
-                addKeyToSlot(newCustomSlot.trim());
-                newCustomSlot = '';
-              }}
-              class="h-8 px-3 rounded-lg bg-accent text-white font-medium"
-            >
-              Add
-            </button>
-          </div>
         </div>
       {:else if subTab === 'spells'}
         <div>

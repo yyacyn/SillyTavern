@@ -212,10 +212,9 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
     return c.json({ prompt: fallbackPrompt, fallback: true });
   }
 
-  const apiKey =
-    (profile.secretKeyName ? getSecret(profile.secretKeyName) : '') ||
-    getSecret('api_key_custom') ||
-    getSecret('GATEWAY_API_KEY');
+  const apiKey = profile.secretKeyName
+    ? getSecret(profile.secretKeyName)
+    : (profile.providerType === 'colab' ? getSecret('GATEWAY_API_KEY') : '');
   const base = profile.baseUrl.replace(/\/+$/, '');
   const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
 

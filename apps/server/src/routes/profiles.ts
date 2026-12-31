@@ -75,8 +75,6 @@ profileRoutes.post('/profiles/test', async (c) => {
   const apiKey =
     (typeof body?.apiKey === 'string' && body.apiKey.trim()) ||
     (secretKey ? getSecret(secretKey) : '') ||
-    getSecret('api_key_custom') ||
-    getSecret('GATEWAY_API_KEY') ||
     '';
 
   const base = rawBase.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');

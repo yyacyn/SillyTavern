@@ -385,10 +385,11 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
 
       // Connection Profiles
       const profiles = settings?.extension_settings?.connectionManager?.profiles ?? [];
+      const workersAccountId = String(oai.workers_ai_account_id ?? '').trim();
       for (const p of profiles) {
         const name = String(p?.name ?? '').trim();
         if (!name) continue;
-        const baseUrl = String(p?.['api-url'] ?? '').trim();
+        let baseUrl = String(p?.['api-url'] ?? '').trim();
         const providerType =
           p?.api === 'openrouter'
             ? 'openrouter'
@@ -397,12 +398,20 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
               : baseUrl.includes('ngrok') || baseUrl.includes('trycloudflare')
                 ? 'colab'
                 : 'openai_compat';
+        if (!baseUrl) {
+          if (providerType === 'openrouter') baseUrl = 'https://openrouter.ai/api/v1';
+          else if (providerType === 'workers_ai' && workersAccountId) {
+            baseUrl = `https://api.cloudflare.com/client/v4/accounts/${workersAccountId}/ai/v1`;
+          }
+        }
         const secretSlot =
           providerType === 'openrouter'
             ? 'api_key_openrouter'
             : providerType === 'workers_ai'
               ? 'api_key_workers_ai'
               : 'api_key_custom';
+        const secretId = String(p?.['secret-id'] ?? p?.secret_id ?? '').trim();
+        const secretRef = secretId ? `${secretSlot}::${secretId}` : secretSlot;
         await prisma.modelProfile.upsert({
           where: { name },
           create: {
@@ -410,7 +419,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             providerType,
             baseUrl,
             modelId: String(p?.model ?? ''),
-            secretKeyName: secretSlot,
+            secretKeyName: secretRef,
             presetId: defaultPreset.id,
             isActive: name.toLowerCase() === 'colab',
           },
@@ -418,7 +427,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             providerType,
             baseUrl,
             modelId: String(p?.model ?? ''),
-            secretKeyName: secretSlot,
+            secretKeyName: secretRef,
           },
         });
         stats.profiles++;
