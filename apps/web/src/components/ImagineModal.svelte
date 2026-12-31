@@ -73,6 +73,10 @@
     Boolean((useOriginRef && originImagePath) || (useAvatarRef && character?.avatarPath) || selectedRefIds.length > 0),
   );
 
+  let hasSheetRef = $derived(
+    selectedRefIds.some((id) => gallery.some((g) => g.id === id && g.kind === 'sheet')),
+  );
+
   async function draft(nextMode = mode) {
     if (!chatId) return;
     if (drafting && draftAbort) {
@@ -90,6 +94,7 @@
         hasRefs,
         nextMode === 'now' ? sourceMessage : '',
         draftAbort.signal,
+        hasSheetRef,
       );
       prompt = res.prompt;
       draftIsFallback = Boolean(res.fallback);

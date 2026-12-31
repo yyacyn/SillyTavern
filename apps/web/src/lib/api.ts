@@ -175,10 +175,11 @@ export const api = {
     useAvatarEdit = true,
     sourceMessage = '',
     signal?: AbortSignal,
+    hasSheetRef = false,
   ) =>
     req<{ prompt: string; fallback?: boolean; error?: string }>('/api/media/draft-prompt', {
       method: 'POST',
-      body: JSON.stringify({ chatId, hint, mode, useAvatarEdit, sourceMessage }),
+      body: JSON.stringify({ chatId, hint, mode, useAvatarEdit, sourceMessage, hasSheetRef }),
       signal,
     }),
   generateMedia: (payload: {

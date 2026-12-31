@@ -84,7 +84,7 @@ Add keywords in this precise order: location, how many characters of each gender
 };
 
 const HF_EDIT_INSTRUCTION =
-  '[IMPORTANT: You are writing an instruction for an image-editing model that already has the character\'s avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Have the character in this image sitting in a dimly lit bedroom, wearing..., looking..."). Keep the art style consistent with the reference image (if the image is realistic/photographic, keep it realistic; otherwise keep the exact same art style). Do NOT output comma-separated Danbooru tags.]';
+  '[IMPORTANT: You are writing an instruction for an image-editing model that already has the character\'s avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Shot from a natural camera POV, have the character from the avatar sitting in a dimly lit bedroom, wearing..., looking..."). Always refer to the avatar image for how the character looks (face, hair, proportions, and identity). Frame the shot from a natural camera POV by default. Keep the art style consistent with the reference image (if the image is realistic/photographic, keep it realistic; otherwise keep the exact same art style). Do NOT output comma-separated Danbooru tags.]';
 
 mediaRoutes.post('/media/generate', async (c) => {
   const body = await c.req.json().catch(() => ({}));
@@ -103,6 +103,9 @@ mediaRoutes.post('/media/generate', async (c) => {
   const refAssetIds: string[] = Array.isArray(body?.refAssetIds) ? body.refAssetIds.map(String) : [];
   const refPaths: string[] = Array.isArray(body?.refPaths) ? body.refPaths.map(String) : [];
   const resolvedLocalRefs: string[] = [];
+  const refRoles: Array<'avatar' | 'sheet' | 'ref'> = [];
+  let hasSheetRef = false;
+  let hasAvatarRef = false;
 
   if (refAssetIds.length > 0) {
     const rows = await prisma.mediaAsset.findMany({ where: { id: { in: refAssetIds } } });
@@ -113,6 +116,10 @@ mediaRoutes.post('/media/generate', async (c) => {
       const abs = path.resolve(ASSETS_DIR, row.filePath);
       if (abs.startsWith(path.resolve(ASSETS_DIR)) && fs.existsSync(abs)) {
         resolvedLocalRefs.push(abs);
+        const role = row.kind === 'sheet' ? 'sheet' : (row.filePath === char?.avatarPath ? 'avatar' : 'ref');
+        refRoles.push(role);
+        if (role === 'sheet') hasSheetRef = true;
+        if (role === 'avatar') hasAvatarRef = true;
       }
     }
   }
@@ -121,13 +128,30 @@ mediaRoutes.post('/media/generate', async (c) => {
     const abs = path.resolve(ASSETS_DIR, rel);
     if (abs.startsWith(path.resolve(ASSETS_DIR)) && fs.existsSync(abs) && !resolvedLocalRefs.includes(abs)) {
       resolvedLocalRefs.push(abs);
+      const isAv = Boolean(char?.avatarPath && rel === char.avatarPath);
+      refRoles.push(isAv ? 'avatar' : 'ref');
+      if (isAv) hasAvatarRef = true;
     }
   }
 
-  // Match old SillyTavern generateHfSpaceImage() edit-instruction wrapping when refs are attached
+  // Match old SillyTavern edit wrapping + always reference avatar/sheet roles & camera POV by default
   let finalPrompt = prompt;
-  if (resolvedLocalRefs.length > 0 && !/\b(this image|this pic|this picture|reference image|edit)\b/i.test(finalPrompt)) {
-    finalPrompt = `Edit this image: keep the same character/subject's identity from the picture, and change the scene, pose, and environment to: ${finalPrompt}`;
+  const isSheetGen = body?.kind === 'sheet';
+  if (resolvedLocalRefs.length > 0 && !/\b(this image|this pic|this picture|reference image|avatar|character sheet|edit)\b/i.test(finalPrompt)) {
+    const roleHint = hasSheetRef
+      ? 'Use the attached detailed character sheet and avatar reference for the exact character looks, face, hair, body, and outfit.'
+      : 'Use the attached avatar reference image for how the character looks (face, hair, proportions, and identity).';
+    finalPrompt = `Edit this image: ${roleHint} Change the scene, pose, and environment to: ${finalPrompt}`;
+  } else {
+    if (hasAvatarRef && !/\bavatar\b/i.test(finalPrompt)) {
+      finalPrompt = `${finalPrompt} Match how the character looks from the avatar reference image.`;
+    }
+    if (hasSheetRef && !/\b(character sheet|char sheet|sheet reference)\b/i.test(finalPrompt)) {
+      finalPrompt = `${finalPrompt} Follow the detailed character sheet reference for exact face, hairstyle, body, and outfit details.`;
+    }
+  }
+  if (!isSheetGen && !/\b(pov|first[- ]person|camera angle|camera view|from the camera)\b/i.test(finalPrompt)) {
+    finalPrompt = `Taken from a natural camera POV. ${finalPrompt}`;
   }
   if (resolvedLocalRefs.length > 0 && !/\bart\s*style\b/i.test(finalPrompt)) {
     finalPrompt = `${finalPrompt} Keep the exact same art style as the reference image (if realistic/photographic, keep it realistic; otherwise preserve the same art style).`;
@@ -258,6 +282,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const hint = String(body?.hint ?? '').trim();
   const mode = String(body?.mode ?? 'scenario').toLowerCase();
   const useAvatarEdit = body?.useAvatarEdit !== false;
+  const hasSheetRef = Boolean(body?.hasSheetRef);
   const sourceMessage = String(body?.sourceMessage ?? '').trim();
   if (!chatId) return c.json({ error: 'chatId is required' }, 400);
 
@@ -312,11 +337,21 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   let instruction = rawTemplate
     .replace(/\{\{char\}\}/gi, charName)
     .replace(/\{\{user\}\}/gi, userName);
+  const sheetAvailable = hasSheetRef || Boolean(
+    char?.id && (await prisma.mediaAsset.count({ where: { characterId: char.id, kind: 'sheet' } })) > 0,
+  );
   if (sourceMessage) {
     instruction = `Focus specifically on this message from ${charName}:\n"""\n${sourceMessage.slice(0, 2400)}\n"""\n\n${instruction}`;
   }
   if (useAvatarEdit) {
     instruction = `${instruction}\n\n${HF_EDIT_INSTRUCTION}`;
+  }
+  instruction = `${instruction}\n\n[Framing: Default to a natural camera POV (as if captured by a camera in the scene from the viewer's perspective).]`;
+  if (char?.avatarPath) {
+    instruction = `${instruction}\n[Identity: Always refer to the avatar reference image for how ${charName} looks (face, hair, proportions, and identity).]`;
+  }
+  if (sheetAvailable) {
+    instruction = `${instruction}\n[Character Sheet: A detailed character sheet image is available/selected—refer to it as the detailed character sheet for ${charName}'s exact multi-angle appearance, hairstyle, body, and outfit.]`;
   }
   if (hint) {
     instruction = `${instruction}\n\nAdditional user direction: ${hint}`;
