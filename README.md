@@ -25,18 +25,11 @@ It will:
 
 ## Colab GPU setup
 
-1. Push this branch (`git push origin silliertavern`) so Colab can pull the latest `rpstudio_colab` package.
-2. Open [colab/launcher.ipynb](colab/launcher.ipynb) in Colab (L4 GPU runtime).
-3. Add these **Colab Secrets** (left sidebar key icon, toggled ON):
-   - `NGROK_TOKEN`
-   - `NGROK_DOMAIN`
-   - `GATEWAY_API_KEY`
-4. Run Cell 1 (install/update) and Cell 2 (`await start_gateway()`).
-5. In SillierTavern, open **Profiles → Connections** and set your **Gateway URL** + matching **`GATEWAY_API_KEY`**.
-6. Click the top-bar GPU pill to load/switch models.
-
-Current LLM keys in [colab/rpstudio_colab/models.py](colab/rpstudio_colab/models.py):
-`wicked_tutu`, `huihui_qwen4`, `gemma4_vain`, `gemma4_blume`, `glittering_inferno`, `muse_glimmer`.
+1. Push this branch to your GitHub repo so Colab can pull `colab/rpstudio_colab`.
+2. Open [colab/launcher.ipynb](colab/launcher.ipynb) in Google Colab with a GPU runtime.
+3. Configure your tunnel and gateway API key in Colab Secrets, then run Cell 1 (install/update) and Cell 2 (`await start_gateway()`).
+4. In SillierTavern, open **Profiles → Connections** and enter your **Gateway URL** and matching **`GATEWAY_API_KEY`**.
+5. Use the top-bar GPU pill to load or switch models defined in [colab/rpstudio_colab/models.py](colab/rpstudio_colab/models.py).
 
 ## Phone / LAN access
 
@@ -69,5 +62,3 @@ data/                Gitignored local SQLite DB, secrets.json, and media assets
 Start.bat            One-click launcher with Colab auto-shutdown
 PLAN.md              Architecture and phase spec
 ```
-
-> Local data in `data/` (`studio.db`, `secrets.json`, `assets/`) is gitignored and stays on your machine.
