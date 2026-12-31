@@ -1,25 +1,379 @@
 <script lang="ts">
-  let status = $state('Connecting to SillierTavern server...');
+  import { api, streamGenerate } from './lib/api';
+  import type {
+    CharacterSummary,
+    ChatDetail,
+    ChatSummary,
+    ChatViewMode,
+    LorebookSummary,
+    MatchedLore,
+    MediaAsset,
+    ModelProfile,
+    Persona,
+    Preset,
+  } from './lib/types';
+  import TopBar from './components/TopBar.svelte';
+  import Sidebar from './components/Sidebar.svelte';
+  import ChatView from './components/ChatView.svelte';
+  import InspectorPane from './components/InspectorPane.svelte';
+  import ProfilesView from './components/ProfilesView.svelte';
+
+  let activeSection = $state<'chat' | 'studio' | 'profiles'>('chat');
+  let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
+  let sidebarOpen = $state(true);
+  let inspectorOpen = $state(true);
+  let searchQuery = $state('');
+
+  let characters = $state<CharacterSummary[]>([]);
+  let groupChats = $state<ChatSummary[]>([]);
+  let lorebooks = $state<LorebookSummary[]>([]);
+  let profiles = $state<ModelProfile[]>([]);
+  let presets = $state<Preset[]>([]);
+  let personas = $state<Persona[]>([]);
+  let appConfig = $state<Record<string, any>>({});
+  let secrets = $state<Record<string, boolean>>({});
+
+  let activeCharacter = $state<CharacterSummary | null>(null);
+  let activeGallery = $state<MediaAsset[]>([]);
+  let activeChat = $state<ChatDetail | null>(null);
+  let matchedLore = $state<MatchedLore[]>([]);
+  let estimatedTokens = $state(0);
+
+  let isGenerating = $state(false);
+  let streamingText = $state('');
+  let streamingReasoning = $state('');
+  let streamingModel = $state('');
+  let streamingSpeaker = $state('');
+  let abortCtrl: AbortController | null = null;
+
+  let groupModalOpen = $state(false);
+  let groupTitle = $state('');
+  let groupMemberIds = $state<string[]>([]);
+  let errorToast = $state('');
+  let sidebarRef: Sidebar | undefined = $state();
+
+  let activeProfile = $derived(profiles.find((p) => p.isActive) ?? profiles[0] ?? null);
+  let activePreset = $derived(activeProfile?.preset ?? presets[0] ?? null);
+
+  function showToast(msg: string) {
+    errorToast = msg;
+    setTimeout(() => {
+      if (errorToast === msg) errorToast = '';
+    }, 3500);
+  }
+
+  async function bootstrap() {
+    const [chars, groups, books, profBundle] = await Promise.all([
+      api.characters(),
+      api.chats({ isGroup: true }),
+      api.lorebooks(),
+      api.profilesBundle(),
+    ]);
+    characters = chars;
+    groupChats = groups;
+    lorebooks = books;
+    profiles = profBundle.profiles;
+    presets = profBundle.presets;
+    personas = profBundle.personas;
+    appConfig = profBundle.config;
+    secrets = profBundle.secrets;
+
+    if (!activeChat && chars.length > 0) {
+      await selectCharacter(chars[0]);
+    }
+  }
+
+  async function selectCharacter(ch: CharacterSummary) {
+    activeSection = 'chat';
+    const full = await api.character(ch.id);
+    activeCharacter = full;
+    activeGallery = full.mediaAssets ?? [];
+
+    const existingChats = await api.chats({ characterId: ch.id });
+    const nonGroup = existingChats.find((c) => !c.isGroup);
+    if (nonGroup) {
+      activeChat = await api.chat(nonGroup.id);
+    } else {
+      const created = await api.createChat({ characterIds: [ch.id] });
+      activeChat = await api.chat(created.id);
+    }
+  }
+
+  async function selectChat(chatId: string) {
+    activeSection = 'chat';
+    const detail = await api.chat(chatId);
+    activeChat = detail;
+    const primaryChar = detail.members[0]?.character;
+    if (primaryChar) {
+      const full = await api.character(primaryChar.id);
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
+    }
+  }
+
+  async function startNewChat() {
+    if (!activeCharacter) return;
+    const created = await api.createChat({ characterIds: [activeCharacter.id] });
+    activeChat = await api.chat(created.id);
+  }
+
+  async function runGeneration(opts: { regenerateMessageId?: string; speakerId?: string } = {}) {
+    if (!activeChat || isGenerating) return;
+    isGenerating = true;
+    streamingText = '';
+    streamingReasoning = '';
+    streamingModel = '';
+    streamingSpeaker = '';
+    abortCtrl = new AbortController();
+
+    try {
+      await streamGenerate(
+        activeChat.id,
+        opts,
+        {
+          onContext: (info) => {
+            matchedLore = info.matchedLore;
+            estimatedTokens = info.estimatedTokens;
+            streamingSpeaker = info.speakerName;
+          },
+          onMeta: (m) => (streamingModel = m),
+          onReasoning: (r) => (streamingReasoning += r),
+          onToken: (t) => (streamingText += t),
+          onDone: async () => {
+            if (activeChat) activeChat = await api.chat(activeChat.id);
+          },
+          onError: (err) => showToast(err),
+        },
+        abortCtrl.signal,
+      );
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') showToast(err?.message ?? 'Generation failed');
+    } finally {
+      isGenerating = false;
+      abortCtrl = null;
+    }
+  }
+
+  async function handleSend(text: string, images: string[]) {
+    if (!activeChat) return;
+    const defaultPersona = personas.find((p) => p.isDefault) ?? personas[0];
+    await api.addMessage(activeChat.id, {
+      content: text,
+      role: 'user',
+      speakerName: defaultPersona?.name || 'You',
+      images,
+    });
+    activeChat = await api.chat(activeChat.id);
+    await runGeneration();
+  }
+
+  async function handleEditMessage(msgId: string, content: string) {
+    await api.updateMessage(msgId, { content });
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+  }
+
+  async function handleDeleteMessage(msgId: string) {
+    await api.deleteMessage(msgId);
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+  }
+
+  async function handleSwipeMessage(msgId: string, nextIdx: number) {
+    await api.updateMessage(msgId, { activeSwipeIdx: nextIdx });
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+  }
+
+  async function handleBranchMessage(msgId: string) {
+    if (!activeChat) return;
+    const child = await api.branchChat(activeChat.id, msgId);
+    activeChat = await api.chat(child.id);
+    showToast(`Created branch: ${child.title}`);
+  }
+
+  async function handleToggleMute(characterId: string) {
+    if (!activeChat) return;
+    await api.updateChat(activeChat.id, { toggleMuteCharacterId: characterId });
+    activeChat = await api.chat(activeChat.id);
+  }
+
+  async function handleSetAvatar(filePath: string) {
+    if (!activeCharacter) return;
+    await api.setCharacterAvatar(activeCharacter.id, filePath);
+    const full = await api.character(activeCharacter.id);
+    activeCharacter = full;
+    activeGallery = full.mediaAssets ?? [];
+    characters = await api.characters();
+    showToast('Updated character avatar');
+  }
+
+  async function handleCreateGroup() {
+    if (groupMemberIds.length < 2) {
+      showToast('Pick at least 2 characters for a group chat');
+      return;
+    }
+    const created = await api.createChat({
+      characterIds: groupMemberIds,
+      title: groupTitle.trim() || undefined,
+      isGroup: true,
+    });
+    groupModalOpen = false;
+    groupTitle = '';
+    groupMemberIds = [];
+    groupChats = await api.chats({ isGroup: true });
+    await selectChat(created.id);
+  }
+
+  function changeViewMode(m: ChatViewMode) {
+    viewMode = m;
+    localStorage.setItem('st_view_mode', m);
+  }
 
   $effect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d) => {
-        status = `Online · ${d.counts?.characters ?? 0} characters · ${d.counts?.chats ?? 0} chats · ${d.counts?.lorebooks ?? 0} lorebooks`;
-      })
-      .catch(() => {
-        status = 'Server offline';
-      });
+    bootstrap().catch((e) => showToast(e.message));
   });
+
+  function handleGlobalKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      sidebarOpen = true;
+      sidebarRef?.focusSearch();
+    }
+  }
 </script>
 
-<main class="min-h-screen flex items-center justify-center bg-bg text-text p-6">
-  <div class="max-w-md w-full rounded-xl bg-card border border-hairline p-6 space-y-2">
-    <div class="flex items-center gap-2">
-      <span class="w-2 h-2 rounded-xs bg-accent"></span>
-      <h1 class="text-base font-semibold">SillierTavern</h1>
-    </div>
-    <p class="text-sm text-text-sec">Phase 1 foundation ready. Phase 2 will mount the full Chat + Stage UI here.</p>
-    <p class="text-xs font-mono text-text-muted pt-2">{status}</p>
+<svelte:window onkeydown={handleGlobalKey} />
+
+<div class="h-screen w-screen flex flex-col overflow-hidden bg-bg text-text">
+  <TopBar
+    {activeSection}
+    {activeProfile}
+    {sidebarOpen}
+    {inspectorOpen}
+    onSelectSection={(s) => (activeSection = s)}
+    onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+    onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
+  />
+
+  <div class="flex-1 flex min-h-0">
+    {#if activeSection === 'profiles'}
+      <ProfilesView
+        {profiles}
+        {personas}
+        config={appConfig}
+        {secrets}
+        onRefresh={bootstrap}
+      />
+    {:else if activeSection === 'studio'}
+      <div class="flex-1 flex items-center justify-center text-sm text-text-muted">
+        Image Studio &amp; 4-Panel Character Sheet UI arrives in Phase 4.
+      </div>
+    {:else}
+      {#if sidebarOpen && viewMode !== 'story' && viewMode !== 'split_character'}
+        <Sidebar
+          bind:this={sidebarRef}
+          {characters}
+          {groupChats}
+          activeCharacterId={activeCharacter?.id ?? null}
+          {activeChat}
+          {searchQuery}
+          onSearchChange={(q) => (searchQuery = q)}
+          onSelectCharacter={selectCharacter}
+          onSelectChat={selectChat}
+          onOpenNewGroup={() => (groupModalOpen = true)}
+        />
+      {/if}
+
+      <ChatView
+        chat={activeChat}
+        {activeCharacter}
+        gallery={activeGallery}
+        {viewMode}
+        {isGenerating}
+        {streamingText}
+        {streamingReasoning}
+        {streamingModel}
+        {streamingSpeaker}
+        {estimatedTokens}
+        contextSize={activePreset?.contextSize ?? 16384}
+        onChangeViewMode={changeViewMode}
+        onSend={handleSend}
+        onStop={() => abortCtrl?.abort()}
+        onEditMessage={handleEditMessage}
+        onDeleteMessage={handleDeleteMessage}
+        onSwipeMessage={handleSwipeMessage}
+        onRegenerateMessage={(id) => runGeneration({ regenerateMessageId: id })}
+        onBranchMessage={handleBranchMessage}
+        onTriggerGroupSpeaker={(charId) => runGeneration({ speakerId: charId })}
+        onToggleMuteMember={handleToggleMute}
+        onSetCharacterAvatar={handleSetAvatar}
+        onNewChat={startNewChat}
+      />
+
+      {#if inspectorOpen && viewMode === 'studio'}
+        <InspectorPane
+          character={activeCharacter}
+          gallery={activeGallery}
+          {activeProfile}
+          {activePreset}
+          {matchedLore}
+          {lorebooks}
+          onSaveSpell={async (spell) => {
+            if (!activeProfile) return;
+            await api.updateProfile(activeProfile.id, { modelSpell: spell });
+            await bootstrap();
+          }}
+          onSavePreset={async (patch) => {
+            if (!activePreset) return;
+            await api.updatePreset(activePreset.id, patch);
+            await bootstrap();
+          }}
+          onSetAvatar={handleSetAvatar}
+        />
+      {/if}
+    {/if}
   </div>
-</main>
+</div>
+
+<!-- New Group Chat Modal -->
+{#if groupModalOpen}
+  <div class="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+    <div class="w-full max-w-md bg-card border border-hairline rounded-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-medium text-text">New group chat</h3>
+        <button type="button" onclick={() => (groupModalOpen = false)} class="text-text-muted hover:text-text">✕</button>
+      </div>
+      <input
+        bind:value={groupTitle}
+        placeholder="Group title (optional)"
+        class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg text-sm text-text outline-none"
+      />
+      <div class="max-h-60 overflow-y-auto space-y-1">
+        {#each characters as ch (ch.id)}
+          {@const checked = groupMemberIds.includes(ch.id)}
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-bg cursor-pointer text-sm">
+            <span class="text-text truncate">{ch.name}</span>
+            <input
+              type="checkbox"
+              {checked}
+              onchange={() => {
+                groupMemberIds = checked
+                  ? groupMemberIds.filter((id) => id !== ch.id)
+                  : [...groupMemberIds, ch.id];
+              }}
+              class="accent-[#5865f2]"
+            />
+          </label>
+        {/each}
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick={() => (groupModalOpen = false)} class="h-9 px-4 rounded-lg bg-raised text-xs text-text-sec hover:text-text">Cancel</button>
+        <button type="button" onclick={handleCreateGroup} class="h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium">Create group</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if errorToast}
+  <div class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-raised border border-hairline px-4 py-2 rounded-lg text-xs text-text shadow-xl z-50">
+    {errorToast}
+  </div>
+{/if}

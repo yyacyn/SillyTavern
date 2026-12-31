@@ -13,3 +13,23 @@
   --color-live: #4cc38a;
   --color-danger: #e5484d;
 }
+
+::selection {
+  background: rgba(88, 101, 242, 0.3);
+  color: #ececed;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

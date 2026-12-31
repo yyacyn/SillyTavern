@@ -8,6 +8,8 @@ import { getLanPinHash, hashPin, lanPinMiddleware, setLanPin } from './middlewar
 import { encodePngCard } from './services/pngCardCodec';
 import { listSecretStatuses, setSecret } from './services/secrets';
 import { importFromSillyTavern } from './services/stImporter';
+import { chatRoutes } from './routes/chat';
+import { profileRoutes } from './routes/profiles';
 
 const app = new Hono();
 
@@ -81,6 +83,22 @@ app.get('/api/characters/:id', async (c) => {
   return c.json(char);
 });
 
+app.patch('/api/characters/:id', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const updated = await prisma.character.update({
+    where: { id: c.req.param('id') },
+    data: {
+      ...(typeof body?.name === 'string' ? { name: body.name.trim() } : {}),
+      ...(typeof body?.description === 'string' ? { description: body.description } : {}),
+      ...(typeof body?.personality === 'string' ? { personality: body.personality } : {}),
+      ...(typeof body?.scenario === 'string' ? { scenario: body.scenario } : {}),
+      ...(typeof body?.firstMes === 'string' ? { firstMes: body.firstMes } : {}),
+      ...(typeof body?.systemPrompt === 'string' ? { systemPrompt: body.systemPrompt } : {}),
+    },
+  });
+  return c.json(updated);
+});
+
 app.get('/api/characters/:id/export.png', async (c) => {
   const char = await prisma.character.findUnique({ where: { id: c.req.param('id') } });
   if (!char || !char.avatarPath) return c.json({ error: 'Character or avatar not found' }, 404);
@@ -108,52 +126,20 @@ app.get('/api/characters/:id/export.png', async (c) => {
   });
 });
 
-// ── Chats ──
-app.get('/api/chats', async (c) => {
-  const characterId = c.req.query('characterId');
-  const chats = await prisma.chat.findMany({
-    where: characterId ? { members: { some: { characterId } } } : undefined,
-    orderBy: { updatedAt: 'desc' },
-    include: {
-      members: { include: { character: { select: { id: true, name: true, avatarPath: true } } } },
-      _count: { select: { messages: true } },
-    },
-    take: 100,
-  });
-  return c.json(chats);
-});
+// ── Mounted Route Modules (Chats, Groups, Streaming, Profiles, Presets) ──
+app.route('/api', chatRoutes);
+app.route('/api', profileRoutes);
 
-app.get('/api/chats/:id', async (c) => {
-  const chat = await prisma.chat.findUnique({
-    where: { id: c.req.param('id') },
-    include: {
-      members: { include: { character: true }, orderBy: { sortOrder: 'asc' } },
-      messages: {
-        orderBy: { sortOrder: 'asc' },
-        include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
-      },
-    },
-  });
-  if (!chat) return c.json({ error: 'Chat not found' }, 404);
-  return c.json(chat);
-});
-
-// ── Lorebooks, Profiles, Presets & Secrets ──
+// ── Lorebooks & Secrets ──
 app.get('/api/lorebooks', async (c) => {
   const books = await prisma.lorebook.findMany({
     orderBy: { name: 'asc' },
-    include: { _count: { select: { entries: true } } },
+    include: {
+      entries: { orderBy: { priority: 'asc' } },
+      _count: { select: { entries: true } },
+    },
   });
   return c.json(books);
-});
-
-app.get('/api/profiles', async (c) => {
-  const [profiles, presets, personas] = await Promise.all([
-    prisma.modelProfile.findMany({ orderBy: { name: 'asc' }, include: { preset: true } }),
-    prisma.preset.findMany({ orderBy: { name: 'asc' } }),
-    prisma.persona.findMany({ orderBy: { name: 'asc' } }),
-  ]);
-  return c.json({ profiles, presets, personas, secrets: listSecretStatuses() });
 });
 
 app.post('/api/secrets', async (c) => {
@@ -185,6 +171,22 @@ app.get('/assets/*', (c) => {
     return c.text('Not found', 404);
   }
   return new Response(Bun.file(abs));
+});
+
+// ── Built Svelte SPA fallback (when running compiled production build) ──
+const WEB_DIST_DIR = path.resolve(import.meta.dir, '../../web/dist');
+app.get('*', (c) => {
+  if (c.req.path.startsWith('/api/')) return c.json({ error: 'Not found' }, 404);
+  const rel = c.req.path === '/' ? 'index.html' : c.req.path.replace(/^\/+/, '');
+  const candidate = path.resolve(WEB_DIST_DIR, rel);
+  if (candidate.startsWith(WEB_DIST_DIR) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+    return new Response(Bun.file(candidate));
+  }
+  const indexHtml = path.join(WEB_DIST_DIR, 'index.html');
+  if (fs.existsSync(indexHtml)) {
+    return new Response(Bun.file(indexHtml), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  return c.text('Web app not built yet. Run bun run dev:web or bun --filter @silliertavern/web build.', 404);
 });
 
 const port = Number(process.env.PORT ?? 3000);

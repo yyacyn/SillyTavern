@@ -1,0 +1,242 @@
+<script lang="ts">
+  import { assetUrl, formatTime, renderProse } from '../lib/markdown';
+  import type { ChatViewMode, Message } from '../lib/types';
+
+  let {
+    message,
+    avatarPath = null,
+    viewMode = 'studio',
+    isLastAssistant = false,
+    isStreaming = false,
+    onEdit,
+    onDelete,
+    onSwipe,
+    onRegenerate,
+    onBranch,
+  }: {
+    message: Message;
+    avatarPath?: string | null;
+    viewMode: ChatViewMode;
+    isLastAssistant?: boolean;
+    isStreaming?: boolean;
+    onEdit: (msgId: string, content: string) => void;
+    onDelete: (msgId: string) => void;
+    onSwipe: (msgId: string, nextIdx: number) => void;
+    onRegenerate: (msgId: string) => void;
+    onBranch: (msgId: string) => void;
+  } = $props();
+
+  let editing = $state(false);
+  let draft = $state('');
+  let thinkOpen = $state(false);
+
+  let activeSwipe = $derived(message.swipes[message.activeSwipeIdx] ?? message.swipes[0]);
+  let swipeCount = $derived(message.swipes.length);
+  let mediaPaths = $derived.by(() => {
+    try {
+      return JSON.parse(activeSwipe?.mediaPathsJson || '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
+
+  function startEdit() {
+    draft = activeSwipe?.content ?? '';
+    editing = true;
+  }
+
+  function saveEdit() {
+    editing = false;
+    onEdit(message.id, draft);
+  }
+</script>
+
+{#if viewMode === 'story'}
+  <!-- Story / Document Book Layout -->
+  <article class="group space-y-2 py-2 border-b border-[#292b30]/60 last:border-b-0">
+    <div class="flex items-center justify-between text-xs font-mono text-text-muted">
+      <div class="flex items-center gap-2.5">
+        <span class="text-text-sec font-sans font-medium">{message.speakerName || (message.role === 'user' ? 'You' : 'Assistant')}</span>
+        {#if activeSwipe?.modelName}
+          <span>{activeSwipe.modelName}</span>
+        {/if}
+      </div>
+      <div class="flex items-center gap-3 opacity-60 group-hover:opacity-100 transition-opacity">
+        {#if message.role === 'assistant' && swipeCount > 1}
+          <span class="inline-flex items-center gap-1.5">
+            <button type="button" onclick={() => onSwipe(message.id, (message.activeSwipeIdx - 1 + swipeCount) % swipeCount)} class="hover:text-text">‹</button>
+            <span>{message.activeSwipeIdx + 1} / {swipeCount}</span>
+            <button type="button" onclick={() => onSwipe(message.id, (message.activeSwipeIdx + 1) % swipeCount)} class="hover:text-text">›</button>
+          </span>
+        {/if}
+        <button type="button" onclick={startEdit} class="hover:text-text">Edit</button>
+        <button type="button" onclick={() => onDelete(message.id)} class="hover:text-danger">Delete</button>
+      </div>
+    </div>
+
+    {#if editing}
+      <div class="space-y-2">
+        <textarea bind:value={draft} rows="5" class="w-full bg-card border border-hairline rounded-lg p-3 text-[15px] text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick={() => (editing = false)} class="px-3 py-1.5 rounded-lg text-xs bg-raised text-text-sec hover:text-text">Cancel</button>
+          <button type="button" onclick={saveEdit} class="px-3 py-1.5 rounded-lg text-xs bg-accent text-white font-medium">Save</button>
+        </div>
+      </div>
+    {:else}
+      <div class="text-[16px] leading-[1.75] {message.role === 'user' ? 'text-text-sec' : 'text-text'}">
+        {@html renderProse(activeSwipe?.content ?? '')}
+      </div>
+    {/if}
+  </article>
+{:else if message.role === 'user'}
+  <!-- User Message -->
+  <div class="group flex flex-col items-end gap-1.5">
+    {#if editing}
+      <div class="w-full max-w-[540px] space-y-2">
+        <textarea bind:value={draft} rows="4" class="w-full bg-raised border border-hairline rounded-xl p-3.5 text-[14.5px] text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick={() => (editing = false)} class="px-3 py-1.5 rounded-lg text-xs bg-card border border-hairline text-text-sec hover:text-text">Cancel</button>
+          <button type="button" onclick={saveEdit} class="px-3 py-1.5 rounded-lg text-xs bg-accent text-white font-medium">Save</button>
+        </div>
+      </div>
+    {:else}
+      <div class="max-w-[520px] bg-raised border border-[#292b30] rounded-xl px-4 {viewMode === 'compact' ? 'py-2 text-[13.5px]' : 'py-3 text-[14.5px]'} text-text leading-[1.58]">
+        {#if mediaPaths.length > 0}
+          <div class="flex flex-wrap gap-2 mb-2.5">
+            {#each mediaPaths as mp}
+              <img src={assetUrl(mp)} alt="Attachment" class="max-h-48 rounded-lg border border-hairline object-cover" />
+            {/each}
+          </div>
+        {/if}
+        {@html renderProse(activeSwipe?.content ?? '')}
+      </div>
+      <div class="flex items-center gap-3 text-[11.5px] text-text-muted opacity-0 group-hover:opacity-100 transition-opacity px-1">
+        <button type="button" onclick={startEdit} class="inline-flex items-center gap-1 hover:text-text transition-colors">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
+          Edit
+        </button>
+        <button type="button" onclick={() => onDelete(message.id)} class="inline-flex items-center gap-1 hover:text-danger transition-colors">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+          Delete
+        </button>
+      </div>
+    {/if}
+  </div>
+{:else}
+  <!-- Assistant Message (sits cleanly on #1E1F22 canvas) -->
+  <div class="group flex items-start gap-4">
+    {#if viewMode !== 'compact'}
+      {#if avatarPath}
+        <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-8 h-8 rounded-lg object-cover bg-card border border-hairline shrink-0 mt-0.5" />
+      {:else}
+        <div class="w-8 h-8 rounded-lg bg-card border border-hairline flex items-center justify-center text-xs font-medium text-text shrink-0 mt-0.5">
+          {(message.speakerName || 'A').slice(0, 1).toUpperCase()}
+        </div>
+      {/if}
+    {/if}
+
+    <div class="flex-1 min-w-0 space-y-2.5">
+      <!-- Header: Speaker · Time · Model Provenance Stamp + Edit/Delete -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+          <span class="text-sm font-medium text-text">{message.speakerName || 'Assistant'}</span>
+          <span class="text-xs font-mono text-text-muted">{formatTime(activeSwipe?.createdAt || message.createdAt)}</span>
+          {#if activeSwipe?.modelName}
+            <span class="text-xs font-mono text-text-muted truncate">{activeSwipe.modelName}</span>
+          {/if}
+        </div>
+        <div class="flex items-center gap-2.5 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <button type="button" onclick={startEdit} class="hover:text-text transition-colors" title="Edit message">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
+          </button>
+          <button type="button" onclick={() => onDelete(message.id)} class="hover:text-danger transition-colors" title="Delete message">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Reasoning (<think>) -->
+      {#if activeSwipe?.reasoning}
+        <div class="bg-card border border-[#292b30] rounded-lg overflow-hidden">
+          <button
+            type="button"
+            onclick={() => (thinkOpen = !thinkOpen)}
+            class="w-full px-3 py-2 flex items-center justify-between text-xs font-mono text-text-muted hover:text-text-sec transition-colors"
+          >
+            <span>Reasoning</span>
+            <svg class="transition-transform {thinkOpen ? 'rotate-180' : ''}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          {#if thinkOpen}
+            <div class="px-3 pb-3 pt-2 border-t border-[#292b30] text-xs text-text-muted whitespace-pre-wrap leading-relaxed">
+              {activeSwipe.reasoning}
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <!-- Content or Inline Editor -->
+      {#if editing}
+        <div class="space-y-2">
+          <textarea bind:value={draft} rows="6" class="w-full bg-card border border-hairline rounded-lg p-3 text-[14.5px] text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick={() => (editing = false)} class="px-3 py-1.5 rounded-lg text-xs bg-raised text-text-sec hover:text-text">Cancel</button>
+            <button type="button" onclick={saveEdit} class="px-3 py-1.5 rounded-lg text-xs bg-accent text-white font-medium">Save</button>
+          </div>
+        </div>
+      {:else}
+        {#if mediaPaths.length > 0}
+          <div class="flex flex-wrap gap-2">
+            {#each mediaPaths as mp}
+              <img src={assetUrl(mp)} alt="Scene" class="max-h-72 rounded-xl border border-hairline object-cover" />
+            {/each}
+          </div>
+        {/if}
+        <div class="{viewMode === 'compact' ? 'text-[13.5px] leading-[1.52]' : 'text-[15px] leading-[1.64]'} text-text">
+          {@html renderProse(activeSwipe?.content ?? '')}
+        </div>
+      {/if}
+
+      <!-- Footer: Swipe pagination + Regenerate + Branch -->
+      {#if !editing && !isStreaming}
+        <div class="flex items-center justify-between pt-1">
+          <div class="inline-flex items-center gap-1.5 bg-card border border-[#292b30] rounded-md px-2 py-1 text-xs font-mono text-text-sec">
+            <button
+              type="button"
+              disabled={swipeCount <= 1}
+              onclick={() => onSwipe(message.id, (message.activeSwipeIdx - 1 + swipeCount) % swipeCount)}
+              class="hover:text-text disabled:opacity-30 px-0.5"
+              title="Previous swipe"
+            >
+              ‹
+            </button>
+            <span>{message.activeSwipeIdx + 1} / {swipeCount}</span>
+            <button
+              type="button"
+              onclick={() => {
+                if (isLastAssistant && message.activeSwipeIdx === swipeCount - 1) {
+                  onRegenerate(message.id);
+                } else {
+                  onSwipe(message.id, (message.activeSwipeIdx + 1) % swipeCount);
+                }
+              }}
+              class="hover:text-text px-0.5"
+              title={isLastAssistant && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
+            >
+              ›
+            </button>
+          </div>
+
+          <div class="flex items-center gap-4 text-xs text-text-sec opacity-70 group-hover:opacity-100 transition-opacity">
+            <button type="button" onclick={() => onRegenerate(message.id)} class="hover:text-text transition-colors">
+              Regenerate
+            </button>
+            <button type="button" onclick={() => onBranch(message.id)} class="inline-flex items-center gap-1.5 hover:text-text transition-colors">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="6" r="3" /><circle cx="18" cy="18" r="3" /><path d="M6 9v6a3 3 0 0 0 3 3h6" /></svg>
+              Branch
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
+  </div>
+{/if}
