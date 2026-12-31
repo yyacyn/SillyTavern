@@ -107,12 +107,6 @@
   function submit() {
     const text = inputText.trim();
     if ((!text && attachedImages.length === 0) || isGenerating) return;
-    if (/^\/imagine(?:\s|$)/i.test(text) && onOpenImagine) {
-      const hint = text.replace(/^\/imagine\s*/i, '').trim();
-      inputText = '';
-      onOpenImagine(hint);
-      return;
-    }
     onSend(text, [...attachedImages]);
     inputText = '';
     attachedImages = [];
@@ -258,17 +252,6 @@
             title="Start a fresh chat"
           >
             + New<span class="hidden sm:inline"> chat</span>
-          </button>
-        {/if}
-
-        {#if chat && onOpenImagine}
-          <button
-            type="button"
-            onclick={() => onOpenImagine?.('')}
-            class="h-8 px-2.5 rounded-lg bg-card border border-hairline text-xs font-mono text-text-sec hover:text-text hover:bg-raised transition-colors hidden sm:inline-flex items-center"
-            title="Draft and generate a scene image into chat"
-          >
-            /imagine
           </button>
         {/if}
 
@@ -501,11 +484,12 @@
               {#if onOpenImagine}
                 <button
                   type="button"
-                  onclick={() => onOpenImagine?.(inputText.replace(/^\/imagine\s*/i, '').trim())}
-                  class="inline-flex items-center gap-1 text-xs text-text-sec hover:text-text transition-colors py-1"
-                  title="Generate a scene image with review modal"
+                  onclick={() => onOpenImagine?.('')}
+                  class="inline-flex items-center gap-1.5 text-xs text-text-sec hover:text-text transition-colors py-1"
+                  title="Generate an image from this chat"
                 >
-                  Scene
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>
+                  Image
                 </button>
               {/if}
             </div>

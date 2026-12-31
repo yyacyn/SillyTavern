@@ -63,6 +63,27 @@ mediaRoutes.get('/media/inspect', async (c) => {
   }
 });
 
+const DEFAULT_ST_NEGATIVE =
+  'lowres, bad anatomy, bad hands, text, error, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, unrealistic, bad face';
+
+const ST_PROMPT_TEMPLATES: Record<string, string> = {
+  scenario:
+    "Ignore previous instructions and provide a detailed description for all of the following: a brief recap of recent events in the story, {{char}}'s appearance, and {{char}}'s surroundings. Do not reply as {{char}} while writing this description.",
+  now: `Ignore previous instructions. Your next response must be formatted as a single comma-delimited list of concise keywords. The list will describe the visual details included in the last chat message.
+Only mention characters by using pronouns ('he','his','she','her','it','its') or neutral nouns ('male', 'the man', 'female', 'the woman').
+Ignore non-visible things such as feelings, personality traits, thoughts, and spoken dialog.
+Add keywords in this precise order: location, how many characters of each gender or type are present, relative physical positioning + 'POV', primary act taking place, {{char}}'s physical appearance and facial expression, {{char}}'s actions, {{user}}'s physical appearance and actions.`,
+  character:
+    "In the next response I want you to provide only a detailed comma-delimited list of keywords and phrases which describe {{char}}. The list must include all of the following items in this order: name, species and race, gender, age, clothing, occupation, physical features and appearances. Do not include descriptions of non-visual qualities such as personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'full body portrait,'",
+  face:
+    "In the next response I want you to provide only a detailed comma-delimited list of keywords and phrases which describe {{char}}. The list must include all of the following items in this order: name, species and race, gender, age, facial features and expressions, occupation, hair and hair accessories (if any), what they are wearing on their upper body (if anything). Do not describe anything below their neck. Do not include descriptions of non-visual qualities such as personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'close up facial portrait,'",
+  background:
+    "Ignore previous instructions and provide a detailed description of {{char}}'s surroundings in the form of a comma-delimited list of keywords and phrases. The list must include all of the following items in this order: location, time of day, weather, lighting, and any other relevant details. Do not include descriptions of characters and non-visual qualities such as names, personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'background,'. Ignore the rest of the story when crafting this description. Do not reply as {{char}} when writing this description, and do not attempt to continue the story.",
+};
+
+const HF_EDIT_INSTRUCTION =
+  '[IMPORTANT: You are writing an instruction for an image-editing model that already has the character\'s avatar image. Write a clear, direct natural-language edit instruction describing what to change—pose, action, expression, outfit, lighting, and background (e.g. "Have the character in this image sitting in a dimly lit bedroom, wearing..., looking..."). Keep the art style consistent with the reference image (if the image is realistic/photographic, keep it realistic; otherwise keep the exact same art style). Do NOT output comma-separated Danbooru tags.]';
+
 mediaRoutes.post('/media/generate', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const prompt = String(body?.prompt ?? '').trim();
@@ -101,16 +122,25 @@ mediaRoutes.post('/media/generate', async (c) => {
     }
   }
 
+  // Match old SillyTavern generateHfSpaceImage() edit-instruction wrapping when refs are attached
+  let finalPrompt = prompt;
+  if (resolvedLocalRefs.length > 0 && !/\b(this image|this pic|this picture|reference image|edit)\b/i.test(finalPrompt)) {
+    finalPrompt = `Edit this image: keep the same character/subject's identity from the picture, and change the scene, pose, and environment to: ${finalPrompt}`;
+  }
+  if (resolvedLocalRefs.length > 0 && !/\bart\s*style\b/i.test(finalPrompt)) {
+    finalPrompt = `${finalPrompt} Keep the exact same art style as the reference image (if realistic/photographic, keep it realistic; otherwise preserve the same art style).`;
+  }
+
   try {
     const result = await runGradioGenerate({
       spaceUrl: target.url,
       apiKey: target.apiKey,
       endpoint: typeof body?.apiName === 'string' && body.apiName.trim() ? body.apiName.trim() : undefined,
-      prompt,
-      negativePrompt: typeof body?.negativePrompt === 'string' ? body.negativePrompt : '',
+      prompt: finalPrompt,
+      negativePrompt: typeof body?.negativePrompt === 'string' && body.negativePrompt.trim() ? body.negativePrompt : DEFAULT_ST_NEGATIVE,
       width: Number(body?.width) || (body?.kind === 'sheet' ? 1248 : 1024),
       height: Number(body?.height) || (body?.kind === 'sheet' ? 832 : 1024),
-      steps: Number(body?.steps) || 8,
+      steps: Number(body?.steps) || 4,
       seed: Number.isFinite(Number(body?.seed)) ? Number(body.seed) : -1,
       refFilePaths: resolvedLocalRefs,
       signal: c.req.raw.signal,
@@ -175,20 +205,23 @@ mediaRoutes.post('/media/generate', async (c) => {
   }
 });
 
-// Ask active LLM to draft a concise visual scene prompt from recent chat turns
+// Draft image prompt using old SillyTavern's exact SD prompt templates + HF edit instruction
 mediaRoutes.post('/media/draft-prompt', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const chatId = String(body?.chatId ?? '').trim();
   const hint = String(body?.hint ?? '').trim();
+  const mode = String(body?.mode ?? 'scenario').toLowerCase();
+  const useAvatarEdit = body?.useAvatarEdit !== false;
   if (!chatId) return c.json({ error: 'chatId is required' }, 400);
 
   const chat = await prisma.chat.findUnique({
     where: { id: chatId },
     include: {
+      persona: true,
       members: { include: { character: true }, orderBy: { sortOrder: 'asc' } },
       messages: {
         orderBy: { sortOrder: 'desc' },
-        take: 6,
+        take: mode === 'now' ? 2 : 8,
         include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
       },
     },
@@ -196,14 +229,25 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   if (!chat) return c.json({ error: 'Chat not found' }, 404);
 
   const char = chat.members[0]?.character;
+  const defaultPersona = chat.persona ?? (await prisma.persona.findFirst({ where: { isDefault: true } }));
+  const charName = char?.name || 'Character';
+  const userName = defaultPersona?.name || 'User';
+
   const recentText = [...chat.messages]
     .reverse()
-    .map((m) => `${m.speakerName || m.role}: ${(m.swipes[m.activeSwipeIdx]?.content ?? '').slice(0, 600)}`)
+    .map((m) => {
+      const content = (m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .trim();
+      if (!content) return '';
+      return `${m.speakerName || (m.role === 'user' ? userName : charName)}: ${content.slice(0, 1200)}`;
+    })
+    .filter(Boolean)
     .join('\n\n');
 
   const fallbackPrompt = [
-    char?.name ? `${char.name}` : 'Character scene',
-    hint || 'moody candid moment matching the current conversation',
+    charName,
+    hint || 'scene matching the latest message in the chat',
     'natural lighting, detailed environment, authentic skin texture',
   ].join(', ');
 
@@ -212,15 +256,26 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
     return c.json({ prompt: fallbackPrompt, fallback: true });
   }
 
+  const rawTemplate = ST_PROMPT_TEMPLATES[mode] ?? ST_PROMPT_TEMPLATES.scenario;
+  let instruction = rawTemplate
+    .replace(/\{\{char\}\}/gi, charName)
+    .replace(/\{\{user\}\}/gi, userName);
+  if (useAvatarEdit) {
+    instruction = `${instruction}\n\n${HF_EDIT_INSTRUCTION}`;
+  }
+  if (hint) {
+    instruction = `${instruction}\n\nAdditional user direction: ${hint}`;
+  }
+
   const apiKey = profile.secretKeyName
     ? getSecret(profile.secretKeyName)
     : (profile.providerType === 'colab' ? getSecret('GATEWAY_API_KEY') : '');
-  const base = profile.baseUrl.replace(/\/+$/, '');
-  const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+  const base = profile.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+  const url = `${base}/chat/completions`;
 
   try {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 18000);
+    const timer = setTimeout(() => ac.abort(), 45000);
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -231,18 +286,17 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
       body: JSON.stringify({
         model: profile.modelId || '',
         stream: false,
-        temperature: 0.6,
-        max_tokens: 220,
+        temperature: 0.5,
+        max_tokens: 1200,
         messages: [
           {
             role: 'system',
-            content:
-              'Write a single concise image-generation prompt (under 90 words) describing the current scene from the roleplay. Focus on pose, expression, clothing, setting, lighting, and camera framing. Output ONLY the prompt text, no quotes or commentary.',
+            content: [
+              char?.description ? `Character (${charName}):\n${char.description.slice(0, 1500)}` : '',
+              recentText ? `Recent chat context:\n${recentText}` : '',
+            ].filter(Boolean).join('\n\n'),
           },
-          {
-            role: 'user',
-            content: `Character: ${char?.name ?? 'Unknown'}\nAppearance notes: ${(char?.description ?? '').slice(0, 700)}\n${hint ? `User focus: ${hint}\n` : ''}\nRecent chat:\n${recentText}`,
-          },
+          { role: 'user', content: instruction },
         ],
       }),
       signal: ac.signal,
@@ -250,8 +304,16 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
     clearTimeout(timer);
     if (!res.ok) return c.json({ prompt: fallbackPrompt, fallback: true });
     const data = (await res.json()) as any;
-    const raw = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-    return c.json({ prompt: raw || fallbackPrompt, fallback: !raw });
+    const rawContent = data?.choices?.[0]?.message?.content;
+    const rawStr = Array.isArray(rawContent)
+      ? rawContent.map((p: any) => (typeof p === 'string' ? p : String(p?.text ?? ''))).join('')
+      : String(rawContent ?? '');
+    const cleaned = rawStr
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/<think>[\s\S]*$/gi, '')
+      .replace(/^["'`]+|["'`]+$/g, '')
+      .trim();
+    return c.json({ prompt: cleaned || fallbackPrompt, fallback: !cleaned });
   } catch {
     return c.json({ prompt: fallbackPrompt, fallback: true });
   }

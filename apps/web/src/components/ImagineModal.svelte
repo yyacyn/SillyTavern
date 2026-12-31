@@ -3,6 +3,17 @@
   import { assetUrl } from '../lib/markdown';
   import type { CharacterSummary, MediaAsset, Message } from '../lib/types';
 
+  const DEFAULT_NEGATIVE =
+    'lowres, bad anatomy, bad hands, text, error, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, unrealistic, bad face';
+
+  const MODES = [
+    { id: 'now', label: 'Last message' },
+    { id: 'scenario', label: 'Whole scene' },
+    { id: 'character', label: 'Character' },
+    { id: 'face', label: 'Face portrait' },
+    { id: 'background', label: 'Background' },
+  ] as const;
+
   let {
     open = false,
     chatId = null,
@@ -25,12 +36,15 @@
     onGenerated: (message: Message | null, asset: MediaAsset) => void;
   } = $props();
 
+  let mode = $state<(typeof MODES)[number]['id']>('scenario');
   let prompt = $state('');
+  let negativePrompt = $state(DEFAULT_NEGATIVE);
+  let showNeg = $state(false);
   let drafting = $state(false);
   let draftIsFallback = $state(false);
   let generating = $state(false);
   let errorMsg = $state('');
-  let steps = $state(8);
+  let steps = $state(4);
   let seed = $state(-1);
   let endpointChoice = $state<'default' | 'colab'>('default');
 
@@ -43,13 +57,14 @@
       (g) => g.kind !== 'video' && !g.mimeType?.startsWith('video/') && !/\.(mp4|webm)(\?|$)/i.test(g.filePath),
     ),
   );
+  let hasRefs = $derived(Boolean((useAvatarRef && character?.avatarPath) || selectedRefIds.length > 0));
 
-  async function draft() {
+  async function draft(nextMode = mode) {
     if (!chatId) return;
     drafting = true;
     errorMsg = '';
     try {
-      const res = await api.draftScenePrompt(chatId, initialHint);
+      const res = await api.draftScenePrompt(chatId, initialHint, nextMode, hasRefs);
       prompt = res.prompt;
       draftIsFallback = Boolean(res.fallback);
     } catch (e: any) {
@@ -64,6 +79,7 @@
     if (key && key !== lastOpenKey) {
       lastOpenKey = key;
       errorMsg = '';
+      mode = 'scenario';
       if (!mediaEndpointUrl && colabEndpointUrl) endpointChoice = 'colab';
       else endpointChoice = 'default';
       if (character?.avatarPath) {
@@ -73,7 +89,7 @@
         useAvatarRef = false;
         selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
       }
-      draft();
+      draft('scenario');
     } else if (!open) {
       lastOpenKey = '';
     }
@@ -103,6 +119,7 @@
       const res = await api.generateMedia({
         characterId: character?.id ?? null,
         prompt: prompt.trim(),
+        negativePrompt: negativePrompt.trim(),
         refAssetIds: selectedRefIds,
         refPaths,
         steps,
@@ -126,7 +143,7 @@
 {#if open && chatId}
   <div
     role="dialog"
-    aria-label="Imagine scene"
+    aria-label="Generate image"
     tabindex="-1"
     onkeydown={(e) => e.key === 'Escape' && !generating && onClose()}
     class="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4"
@@ -134,18 +151,35 @@
     <div class="w-full max-w-xl bg-card border border-hairline rounded-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-5 py-4 border-b border-[#292b30] flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-[15px] font-medium text-text">/imagine scene</h3>
+          <h3 class="text-[15px] font-medium text-text">Generate image</h3>
           <p class="text-xs text-text-muted mt-0.5">
-            Review the prompt and reference images before generating into this chat.
+            Uses SillyTavern's prompt templates + reference image editing.
           </p>
         </div>
         <button type="button" disabled={generating} onclick={onClose} class="text-text-muted hover:text-text">✕</button>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <!-- Mode selector (exact old ST modes) -->
+        <div class="flex flex-wrap gap-1.5">
+          {#each MODES as m (m.id)}
+            <button
+              type="button"
+              disabled={drafting || generating}
+              onclick={() => {
+                mode = m.id;
+                draft(m.id);
+              }}
+              class="px-2.5 py-1 rounded-md border transition-colors {mode === m.id ? 'bg-raised border-accent text-text font-medium' : 'bg-bg border-[#292b30] text-text-sec hover:text-text'}"
+            >
+              {m.label}
+            </button>
+          {/each}
+        </div>
+
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-text-sec font-medium">Scene prompt</span>
+            <span class="text-text-sec font-medium">Prompt</span>
             <div class="flex items-center gap-2">
               {#if draftIsFallback && !drafting}
                 <span class="text-[11px] text-text-muted">fallback draft</span>
@@ -153,7 +187,7 @@
               <button
                 type="button"
                 disabled={drafting || generating}
-                onclick={draft}
+                onclick={() => draft(mode)}
                 class="text-[11px] text-accent hover:underline disabled:opacity-50"
               >
                 {drafting ? 'Drafting…' : 'Redraft from chat'}
@@ -163,9 +197,19 @@
           <textarea
             bind:value={prompt}
             rows="4"
-            placeholder={drafting ? 'Drafting scene prompt from recent turns…' : 'Describe the image to generate…'}
+            placeholder={drafting ? 'Drafting image prompt from chat…' : 'Describe what to generate…'}
             class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-xs text-text leading-relaxed outline-none focus:border-text-muted"
           ></textarea>
+          <button type="button" onclick={() => (showNeg = !showNeg)} class="text-[11px] text-text-muted hover:text-text">
+            {showNeg ? 'Hide negative prompt' : 'Negative prompt'}
+          </button>
+          {#if showNeg}
+            <textarea
+              bind:value={negativePrompt}
+              rows="2"
+              class="w-full p-2 bg-bg border border-hairline rounded-lg text-xs text-text-sec outline-none"
+            ></textarea>
+          {/if}
         </div>
 
         <!-- Reference Picker -->

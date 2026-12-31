@@ -36,9 +36,11 @@
   let mode = $state<'scene' | 'sheet'>('scene');
   let mobileTab = $state<'gallery' | 'controls'>('gallery');
   let prompt = $state('');
-  let negativePrompt = $state('');
+  let negativePrompt = $state(
+    'lowres, bad anatomy, bad hands, text, error, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, unrealistic, bad face',
+  );
   let showNeg = $state(false);
-  let steps = $state(8);
+  let steps = $state(4);
   let seed = $state(-1);
   let width = $state(1024);
   let height = $state(1024);
