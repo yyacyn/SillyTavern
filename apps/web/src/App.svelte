@@ -66,6 +66,9 @@
   let imagineHint = $state('');
   let imagineInitialMode = $state<'now' | 'scenario'>('scenario');
   let imagineSourceMessage = $state('');
+  let imagineInitialPrompt = $state('');
+  let imagineRegenerateMsgId = $state<string | null>(null);
+  let imagineOriginPath = $state<string | null>(null);
   let summaryModalOpen = $state(false);
   let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
@@ -474,38 +477,19 @@
           imagineHint = opts?.hint ?? '';
           imagineInitialMode = opts?.mode ?? 'scenario';
           imagineSourceMessage = opts?.sourceMessage ?? '';
+          imagineInitialPrompt = opts?.initialPrompt ?? '';
+          imagineRegenerateMsgId = opts?.regenerateMessageId ?? null;
+          imagineOriginPath = opts?.originImagePath ?? null;
           imagineModalOpen = true;
         }}
-        onRegenerateImage={async (msgId, savedPrompt) => {
-          if (!activeChat) return;
-          if (!savedPrompt.trim()) {
-            showToast('No saved prompt found for this image');
-            return;
-          }
-          showToast('Generating new image swipe…');
-          try {
-            await api.generateMedia({
-              characterId: activeCharacter?.id ?? null,
-              prompt: savedPrompt,
-              refPaths: activeCharacter?.avatarPath ? [activeCharacter.avatarPath] : [],
-              steps: 4,
-              seed: -1,
-              width: 1024,
-              height: 1024,
-              kind: 'scene',
-              endpointUrl: appConfig?.media_endpoint_url?.url || undefined,
-              regenerateMessageId: msgId,
-            });
-            activeChat = await api.chat(activeChat.id);
-            if (activeCharacter) {
-              const full = await api.character(activeCharacter.id);
-              activeCharacter = full;
-              activeGallery = full.mediaAssets ?? [];
-            }
-            showToast('Added new image swipe');
-          } catch (e: any) {
-            showToast(e?.message ?? 'Image swipe failed');
-          }
+        onRegenerateImage={(msgId, savedPrompt, originImagePath) => {
+          imagineHint = '';
+          imagineInitialMode = 'now';
+          imagineSourceMessage = '';
+          imagineInitialPrompt = savedPrompt;
+          imagineRegenerateMsgId = msgId;
+          imagineOriginPath = originImagePath ?? null;
+          imagineModalOpen = true;
         }}
       />
 
@@ -684,6 +668,9 @@
   initialHint={imagineHint}
   initialMode={imagineInitialMode}
   sourceMessage={imagineSourceMessage}
+  initialPrompt={imagineInitialPrompt}
+  regenerateMessageId={imagineRegenerateMsgId}
+  originImagePath={imagineOriginPath}
   mediaEndpointUrl={appConfig?.media_endpoint_url?.url ?? ''}
   colabEndpointUrl={appConfig?.colab_gateway_url?.url ?? ''}
   onClose={() => (imagineModalOpen = false)}
@@ -695,7 +682,7 @@
       activeGallery = full.mediaAssets ?? [];
     }
     recentChats = await api.chats();
-    showToast('Inserted generated scene into chat');
+    showToast(imagineRegenerateMsgId ? 'Added new image swipe' : 'Inserted generated scene into chat');
   }}
 />
 

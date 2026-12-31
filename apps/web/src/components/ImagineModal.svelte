@@ -22,6 +22,9 @@
     initialHint = '',
     initialMode = 'scenario',
     sourceMessage = '',
+    initialPrompt = '',
+    regenerateMessageId = null,
+    originImagePath = null,
     mediaEndpointUrl = '',
     colabEndpointUrl = '',
     onClose,
@@ -34,6 +37,9 @@
     initialHint?: string;
     initialMode?: (typeof MODES)[number]['id'];
     sourceMessage?: string;
+    initialPrompt?: string;
+    regenerateMessageId?: string | null;
+    originImagePath?: string | null;
     mediaEndpointUrl?: string;
     colabEndpointUrl?: string;
     onClose: () => void;
@@ -53,6 +59,7 @@
   let endpointChoice = $state<'default' | 'colab'>('default');
 
   let useAvatarRef = $state(true);
+  let useOriginRef = $state(false);
   let selectedRefIds = $state<string[]>([]);
   let lastOpenKey = $state('');
 
@@ -61,7 +68,9 @@
       (g) => g.kind !== 'video' && !g.mimeType?.startsWith('video/') && !/\.(mp4|webm)(\?|$)/i.test(g.filePath),
     ),
   );
-  let hasRefs = $derived(Boolean((useAvatarRef && character?.avatarPath) || selectedRefIds.length > 0));
+  let hasRefs = $derived(
+    Boolean((useOriginRef && originImagePath) || (useAvatarRef && character?.avatarPath) || selectedRefIds.length > 0),
+  );
 
   async function draft(nextMode = mode) {
     if (!chatId) return;
@@ -80,21 +89,28 @@
   }
 
   $effect(() => {
-    const key = open && chatId ? `${chatId}:${initialMode}:${sourceMessage.slice(0, 40)}:${initialHint}` : '';
+    const key = open && chatId ? `${chatId}:${regenerateMessageId ?? ''}:${initialMode}:${initialPrompt.slice(0, 40)}:${sourceMessage.slice(0, 40)}:${initialHint}` : '';
     if (key && key !== lastOpenKey) {
       lastOpenKey = key;
       errorMsg = '';
+      draftIsFallback = false;
       mode = initialMode;
+      prompt = initialPrompt;
       if (!mediaEndpointUrl && colabEndpointUrl) endpointChoice = 'colab';
       else endpointChoice = 'default';
-      if (character?.avatarPath) {
+      if (originImagePath) {
+        useOriginRef = true;
+        useAvatarRef = false;
+        selectedRefIds = [];
+      } else if (character?.avatarPath) {
+        useOriginRef = false;
         useAvatarRef = true;
         selectedRefIds = [];
       } else {
+        useOriginRef = false;
         useAvatarRef = false;
         selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
       }
-      draft(initialMode);
     } else if (!open) {
       lastOpenKey = '';
     }
@@ -108,7 +124,8 @@
   function refSlotLabel(id: string): number | null {
     const idx = selectedRefIds.indexOf(id);
     if (idx < 0) return null;
-    return idx + 1 + (useAvatarRef && character?.avatarPath ? 1 : 0);
+    const prefix = (useOriginRef && originImagePath ? 1 : 0) + (useAvatarRef && character?.avatarPath ? 1 : 0);
+    return idx + 1 + prefix;
   }
 
   async function handleGenerate() {
@@ -119,7 +136,11 @@
     generating = true;
     errorMsg = '';
     try {
-      const refPaths = useAvatarRef && character?.avatarPath ? [character.avatarPath] : [];
+      const refPaths: string[] = [];
+      if (useOriginRef && originImagePath) refPaths.push(originImagePath);
+      if (useAvatarRef && character?.avatarPath && character.avatarPath !== originImagePath) {
+        refPaths.push(character.avatarPath);
+      }
       const endpointUrl = endpointChoice === 'colab' ? 'colab' : (mediaEndpointUrl || undefined);
       const res = await api.generateMedia({
         characterId: character?.id ?? null,
@@ -133,7 +154,7 @@
         height: 1024,
         kind: 'scene',
         endpointUrl,
-        attachToChatId: chatId,
+        ...(regenerateMessageId ? { regenerateMessageId } : { attachToChatId: chatId }),
       });
       onGenerated(res.message ?? null, res.asset);
       onClose();
@@ -171,10 +192,7 @@
             <button
               type="button"
               disabled={drafting || generating}
-              onclick={() => {
-                mode = m.id;
-                draft(m.id);
-              }}
+              onclick={() => (mode = m.id)}
               class="px-2.5 py-1 rounded-md border transition-colors {mode === m.id ? 'bg-raised border-accent text-text font-medium' : 'bg-bg border-[#292b30] text-text-sec hover:text-text'}"
             >
               {m.label}
@@ -193,9 +211,9 @@
                 type="button"
                 disabled={drafting || generating}
                 onclick={() => draft(mode)}
-                class="text-[11px] text-accent hover:underline disabled:opacity-50"
+                class="h-7 px-2.5 rounded-md bg-raised border border-hairline text-[11px] text-text hover:bg-bg disabled:opacity-50"
               >
-                {drafting ? 'Drafting…' : 'Redraft from chat'}
+                {drafting ? 'Drafting…' : 'Draft prompt'}
               </button>
             </div>
           </div>
@@ -221,6 +239,21 @@
         <div class="space-y-2">
           <span class="text-text-sec font-medium block">References (ordered)</span>
           <div class="flex gap-2 overflow-x-auto pb-1">
+            {#if originImagePath}
+              <button
+                type="button"
+                onclick={() => (useOriginRef = !useOriginRef)}
+                class="relative w-16 h-20 rounded-lg overflow-hidden shrink-0 border {useOriginRef ? 'border-accent' : 'border-hairline'} bg-deep"
+                title="Current generated image (origin)"
+              >
+                <img src={assetUrl(originImagePath)} alt="Origin" class="w-full h-full object-cover object-[50%_18%]" />
+                {#if useOriginRef}
+                  <span class="absolute top-1 left-1 w-5 h-5 rounded bg-accent text-white text-[11px] font-mono flex items-center justify-center">1</span>
+                {/if}
+                <span class="absolute inset-x-0 bottom-0 bg-deep/85 text-[10px] text-text-sec text-center py-0.5">Origin</span>
+              </button>
+            {/if}
+
             {#if character?.avatarPath}
               <button
                 type="button"
@@ -230,7 +263,7 @@
               >
                 <img src={assetUrl(character.avatarPath)} alt={character.name} class="w-full h-full object-cover object-[50%_18%]" />
                 {#if useAvatarRef}
-                  <span class="absolute top-1 left-1 w-5 h-5 rounded bg-accent text-white text-[11px] font-mono flex items-center justify-center">1</span>
+                  <span class="absolute top-1 left-1 w-5 h-5 rounded bg-accent text-white text-[11px] font-mono flex items-center justify-center">{useOriginRef && originImagePath ? 2 : 1}</span>
                 {/if}
                 <span class="absolute inset-x-0 bottom-0 bg-deep/85 text-[10px] text-text-sec text-center py-0.5">Avatar</span>
               </button>
@@ -298,7 +331,7 @@
           onclick={handleGenerate}
           class="h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110 disabled:opacity-50"
         >
-          {generating ? 'Generating…' : 'Generate and insert'}
+          {generating ? 'Generating…' : (regenerateMessageId ? 'Generate new swipe' : 'Generate and insert')}
         </button>
       </div>
     </div>

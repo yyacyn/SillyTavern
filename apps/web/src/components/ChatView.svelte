@@ -55,8 +55,15 @@
     onToggleMuteMember: (characterId: string) => void;
     onSetCharacterAvatar: (filePath: string) => void;
     onNewChat: () => void;
-    onOpenImagine?: (opts?: { hint?: string; mode?: 'now' | 'scenario'; sourceMessage?: string }) => void;
-    onRegenerateImage?: (msgId: string, prompt: string) => void;
+    onOpenImagine?: (opts?: {
+      hint?: string;
+      mode?: 'now' | 'scenario';
+      sourceMessage?: string;
+      initialPrompt?: string;
+      regenerateMessageId?: string | null;
+      originImagePath?: string | null;
+    }) => void;
+    onRegenerateImage?: (msgId: string, prompt: string, originImagePath?: string | null) => void;
   } = $props();
 
   let inputText = $state('');
@@ -430,7 +437,8 @@
                       paths = JSON.parse(sw?.mediaPathsJson || '[]');
                     } catch {}
                     const foundPrompt = paths.map((p) => mediaPrompts[p]).find(Boolean) ?? '';
-                    onRegenerateImage?.(m.id, foundPrompt);
+                    const originPath = paths[0] ?? null;
+                    onRegenerateImage?.(m.id, foundPrompt, originPath);
                   }
                 : undefined}
             />
