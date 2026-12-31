@@ -20,6 +20,22 @@
   let query = $state('');
   let sortBy = $state<SortMode>('chatted');
 
+  let dedupedRecent = $derived.by(() => {
+    const seenChars = new Set<string>();
+    const out: ChatSummary[] = [];
+    for (const chat of recentChats) {
+      if (chat.isGroup) {
+        out.push(chat);
+        continue;
+      }
+      const charId = chat.members[0]?.character?.id ?? chat.id;
+      if (seenChars.has(charId)) continue;
+      seenChars.add(charId);
+      out.push(chat);
+    }
+    return out;
+  });
+
   let filtered = $derived.by(() => {
     const base = query.trim()
       ? characters.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -59,7 +75,7 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {#each recentChats.slice(0, 8) as chat (chat.id)}
+          {#each dedupedRecent.slice(0, 8) as chat (chat.id)}
             {@const primary = chat.members[0]?.character}
             <button
               type="button"

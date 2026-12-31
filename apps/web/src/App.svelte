@@ -117,6 +117,22 @@
     if (!activeCharacter) return;
     try {
       const idx = typeof greetingIdx === 'number' ? greetingIdx : 0;
+      // If current 1:1 chat is untouched (only the opening greeting) and already has that swipe, switch in place instead of spawning duplicate chats
+      if (
+        activeChat &&
+        !activeChat.isGroup &&
+        activeChat.members[0]?.characterId === activeCharacter.id &&
+        activeChat.messages.length === 1 &&
+        activeChat.messages[0].role === 'assistant' &&
+        idx < activeChat.messages[0].swipes.length
+      ) {
+        await api.updateMessage(activeChat.messages[0].id, { activeSwipeIdx: idx });
+        activeChat = await api.chat(activeChat.id);
+        activeSection = 'chat';
+        if (viewMode !== 'studio' || window.innerWidth < 1024) inspectorOpen = false;
+        showToast(`Switched to greeting #${idx + 1}`);
+        return;
+      }
       const created = await api.createChat({ characterIds: [activeCharacter.id], greetingIdx: idx });
       activeChat = await api.chat(created.id);
       recentChats = await api.chats();
