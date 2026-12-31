@@ -306,9 +306,11 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const base = profile.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
   const url = `${base}/chat/completions`;
 
+  const ac = new AbortController();
+  const onAbort = () => ac.abort();
+  c.req.raw.signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => ac.abort(), 45000);
   try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 90000);
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -321,11 +323,12 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
         stream: false,
         temperature: 0.5,
         max_tokens: 4096,
+        reasoning_effort: 'low',
         messages: [
           {
             role: 'system',
             content: [
-              char?.description ? `Character (${charName}):\n${char.description.slice(0, 1500)}` : '',
+              char?.description ? `Character (${charName}):\n${char.description.slice(0, 1000)}` : '',
               chatSummary ? `Story summary so far:\n${chatSummary}` : '',
               recentText ? `Recent chat context:\n${recentText}` : '',
             ].filter(Boolean).join('\n\n'),
@@ -335,7 +338,6 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
       }),
       signal: ac.signal,
     });
-    clearTimeout(timer);
     if (!res.ok) {
       const errTxt = await res.text().catch(() => '');
       return c.json({
@@ -371,7 +373,10 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
     return c.json({
       prompt: fallbackPrompt,
       fallback: true,
-      error: err?.name === 'AbortError' ? 'Prompt draft timed out (90s).' : (err?.message ?? 'Prompt draft failed.'),
+      error: err?.name === 'AbortError' ? 'Prompt draft timed out (45s).' : (err?.message ?? 'Prompt draft failed.'),
     });
+  } finally {
+    clearTimeout(timer);
+    c.req.raw.signal.removeEventListener('abort', onAbort);
   }
 });

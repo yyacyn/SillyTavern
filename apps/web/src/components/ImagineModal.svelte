@@ -51,6 +51,7 @@
   let negativePrompt = $state(DEFAULT_NEGATIVE);
   let showNeg = $state(false);
   let drafting = $state(false);
+  let draftAbort: AbortController | null = null;
   let draftIsFallback = $state(false);
   let generating = $state(false);
   let errorMsg = $state('');
@@ -74,17 +75,30 @@
 
   async function draft(nextMode = mode) {
     if (!chatId) return;
+    if (drafting && draftAbort) {
+      draftAbort.abort();
+      return;
+    }
     drafting = true;
     errorMsg = '';
+    draftAbort = new AbortController();
     try {
-      const res = await api.draftScenePrompt(chatId, initialHint, nextMode, hasRefs, nextMode === 'now' ? sourceMessage : '');
+      const res = await api.draftScenePrompt(
+        chatId,
+        initialHint,
+        nextMode,
+        hasRefs,
+        nextMode === 'now' ? sourceMessage : '',
+        draftAbort.signal,
+      );
       prompt = res.prompt;
       draftIsFallback = Boolean(res.fallback);
       if (res.error) errorMsg = res.error;
     } catch (e: any) {
-      errorMsg = e?.message ?? 'Failed to draft prompt';
+      if (e?.name !== 'AbortError') errorMsg = e?.message ?? 'Failed to draft prompt';
     } finally {
       drafting = false;
+      draftAbort = null;
     }
   }
 
@@ -112,6 +126,7 @@
         selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
       }
     } else if (!open) {
+      draftAbort?.abort();
       lastOpenKey = '';
     }
   });
@@ -209,11 +224,11 @@
               {/if}
               <button
                 type="button"
-                disabled={drafting || generating}
+                disabled={generating}
                 onclick={() => draft(mode)}
-                class="h-7 px-2.5 rounded-md bg-raised border border-hairline text-[11px] text-text hover:bg-bg disabled:opacity-50"
+                class="h-7 px-2.5 rounded-md bg-raised border border-hairline text-[11px] {drafting ? 'text-danger border-danger/50' : 'text-text'} hover:bg-bg disabled:opacity-50"
               >
-                {drafting ? 'Drafting…' : 'Draft prompt'}
+                {drafting ? 'Cancel draft' : 'Draft prompt'}
               </button>
             </div>
           </div>

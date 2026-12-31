@@ -270,7 +270,7 @@ async function summarizeChatById(
 
   const trimmedTranscript = transcript.length > 28000 ? transcript.slice(-28000) : transcript;
   const promptText =
-    'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 600 words or less. Do not output thinking steps. Your response should include nothing but the summary.';
+    'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 800 words or less. Do not output thinking steps. Your response should include nothing but the summary.';
 
   const modelId = (override?.modelId ?? settings.modelId).trim() || profile.modelId || '';
   const apiKey = profile.secretKeyName
@@ -295,6 +295,7 @@ async function summarizeChatById(
         stream: false,
         temperature: 0.4,
         max_tokens: 4096,
+        reasoning_effort: 'low',
         messages: [
           { role: 'system', content: promptText },
           {
