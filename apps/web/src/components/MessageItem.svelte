@@ -102,7 +102,7 @@
         </div>
       </div>
     {:else}
-      <div class="max-w-[520px] bg-raised border border-[#292b30] rounded-xl px-4 {viewMode === 'compact' ? 'py-2 text-[13.5px]' : 'py-3 text-[14.5px]'} text-text leading-[1.58]">
+      <div class="max-w-[88%] sm:max-w-[520px] bg-raised border border-[#292b30] rounded-xl px-3.5 sm:px-4 {viewMode === 'compact' ? 'py-2 text-[13.5px]' : 'py-2.5 sm:py-3 text-[14.5px]'} text-text leading-[1.58]">
         {#if mediaPaths.length > 0}
           <div class="flex flex-wrap gap-2 mb-2.5">
             {#each mediaPaths as mp}
@@ -131,12 +131,12 @@
   </div>
 {:else}
   <!-- Assistant Message (sits cleanly on #1E1F22 canvas) -->
-  <div class="group flex items-start gap-4">
+  <div class="group flex items-start gap-2.5 sm:gap-4">
     {#if viewMode !== 'compact' && viewMode !== 'split_character'}
       {#if avatarPath}
-        <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-16 h-20 sm:w-20 sm:h-24 rounded-xl object-cover object-[50%_15%] bg-card border border-hairline shrink-0 mt-0.5" />
+        <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-14 h-[72px] sm:w-20 sm:h-24 rounded-xl object-cover object-[50%_15%] bg-card border border-hairline shrink-0 mt-0.5" />
       {:else}
-        <div class="w-16 h-20 sm:w-20 sm:h-24 rounded-xl bg-card border border-hairline flex items-center justify-center text-base font-medium text-text shrink-0 mt-0.5">
+        <div class="w-14 h-[72px] sm:w-20 sm:h-24 rounded-xl bg-card border border-hairline flex items-center justify-center text-base font-medium text-text shrink-0 mt-0.5">
           {(message.speakerName || 'A').slice(0, 1).toUpperCase()}
         </div>
       {/if}
@@ -216,7 +216,7 @@
               type="button"
               disabled={swipeCount <= 1}
               onclick={() => onSwipe(message.id, (message.activeSwipeIdx - 1 + swipeCount) % swipeCount)}
-              class="hover:text-text disabled:opacity-30 px-0.5"
+              class="hover:text-text disabled:opacity-30 px-1.5 sm:px-0.5 py-0.5"
               title="Previous swipe"
             >
               ‹
@@ -231,7 +231,7 @@
                   onSwipe(message.id, (message.activeSwipeIdx + 1) % swipeCount);
                 }
               }}
-              class="hover:text-text px-0.5"
+              class="hover:text-text px-1.5 sm:px-0.5 py-0.5"
               title={isLastAssistant && message.sortOrder > 0 && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
             >
               ›

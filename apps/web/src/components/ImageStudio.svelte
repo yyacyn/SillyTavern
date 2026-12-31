@@ -34,6 +34,7 @@
   let errorMsg = $state('');
 
   let mode = $state<'scene' | 'sheet'>('scene');
+  let mobileTab = $state<'gallery' | 'controls'>('gallery');
   let prompt = $state('');
   let negativePrompt = $state('');
   let showNeg = $state(false);
@@ -251,8 +252,26 @@
 </script>
 
 <div class="flex-1 flex flex-col md:flex-row min-h-0 min-w-0 bg-bg overflow-hidden">
+  <!-- Mobile Gallery / Generate Tabs -->
+  <div class="md:hidden grid grid-cols-2 gap-1 p-2 bg-deep border-b border-[#292b30] shrink-0 text-xs">
+    <button
+      type="button"
+      onclick={() => (mobileTab = 'gallery')}
+      class="py-1.5 rounded-md transition-colors {mobileTab === 'gallery' ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted'}"
+    >
+      Gallery ({assets.length})
+    </button>
+    <button
+      type="button"
+      onclick={() => (mobileTab = 'controls')}
+      class="py-1.5 rounded-md transition-colors {mobileTab === 'controls' ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted'}"
+    >
+      Generate {totalRefs > 0 ? `(${totalRefs} refs)` : ''}
+    </button>
+  </div>
+
   <!-- Main Gallery Pane -->
-  <div class="flex-1 flex flex-col min-w-0 min-h-0">
+  <div class="flex-1 flex-col min-w-0 min-h-0 {mobileTab === 'gallery' ? 'flex' : 'hidden md:flex'}">
     <div class="px-4 sm:px-6 py-3.5 border-b border-[#292b30] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
       <div class="flex items-center gap-2.5 min-w-0">
         <h2 class="text-[15px] font-medium text-text">Image studio</h2>
@@ -391,7 +410,7 @@
   </div>
 
   <!-- Right Controls Pane -->
-  <aside class="w-full md:w-[360px] shrink-0 bg-deep border-t md:border-t-0 md:border-l border-hairline overflow-y-auto p-4 sm:p-5 space-y-4">
+  <aside class="w-full md:w-[360px] flex-1 md:flex-none shrink-0 bg-deep md:border-l border-hairline overflow-y-auto p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4 {mobileTab === 'controls' ? 'block' : 'hidden md:block'}">
     <!-- Mode Toggle -->
     <div class="grid grid-cols-2 gap-1 bg-bg border border-[#292b30] rounded-lg p-1 text-xs">
       <button

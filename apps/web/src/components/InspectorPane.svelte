@@ -21,6 +21,7 @@
     onAutolinkLorebooks,
     onToggleLorebookGlobal,
     onOpenStudio,
+    onClose,
   }: {
     character: CharacterSummary | null;
     gallery: MediaAsset[];
@@ -39,6 +40,7 @@
     onAutolinkLorebooks: () => void;
     onToggleLorebookGlobal: (lorebookId: string, isGlobal: boolean) => void;
     onOpenStudio?: (mode: 'scene' | 'sheet') => void;
+    onClose?: () => void;
   } = $props();
 
   let activeTab = $state<'stage' | 'card' | 'ai' | 'lore'>('stage');
@@ -218,17 +220,29 @@
   onchange={(e) => handleStageFile(e.currentTarget.files)}
 />
 
-<aside class="w-[340px] shrink-0 bg-deep border-l border-hairline flex flex-col min-h-0 select-none">
-  <div class="p-4 pb-3 flex items-center gap-1 border-b border-[#292b30]">
-    {#each [['stage', 'Stage'], ['card', 'Card'], ['ai', 'AI'], ['lore', `Lore · ${matchedLore.length}`]] as [id, label]}
+<aside class="w-[340px] max-w-[92vw] shrink-0 bg-deep border-l border-hairline flex flex-col min-h-0 select-none pb-[env(safe-area-inset-bottom)]">
+  <div class="p-3 sm:p-4 pb-2.5 sm:pb-3 flex items-center justify-between gap-1 border-b border-[#292b30]">
+    <div class="flex items-center gap-1 overflow-x-auto">
+      {#each [['stage', 'Stage'], ['card', 'Card'], ['ai', 'AI'], ['lore', `Lore · ${matchedLore.length}`]] as [id, label]}
+        <button
+          type="button"
+          onclick={() => (activeTab = id as 'stage' | 'card' | 'ai' | 'lore')}
+          class="px-2.5 py-1.5 rounded-md text-xs whitespace-nowrap transition-colors {activeTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted hover:text-text'}"
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+    {#if onClose}
       <button
         type="button"
-        onclick={() => (activeTab = id as 'stage' | 'card' | 'ai' | 'lore')}
-        class="px-2.5 py-1.5 rounded-md text-xs transition-colors {activeTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted hover:text-text'}"
+        onclick={onClose}
+        class="lg:hidden w-7 h-7 rounded-md shrink-0 flex items-center justify-center text-text-muted hover:text-text hover:bg-raised"
+        aria-label="Close inspector"
       >
-        {label}
+        ✕
       </button>
-    {/each}
+    {/if}
   </div>
 
   <div class="flex-1 overflow-y-auto p-4 space-y-4">

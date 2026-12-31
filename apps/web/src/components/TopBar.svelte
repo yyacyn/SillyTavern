@@ -35,26 +35,30 @@
   );
 </script>
 
-<header class="h-14 shrink-0 bg-deep border-b border-hairline px-3 sm:px-5 flex items-center justify-between gap-2 select-none z-20">
-  <div class="flex items-center gap-2.5 sm:gap-5 min-w-0">
-    <div class="flex items-center gap-2 sm:gap-3">
-      <button
-        type="button"
-        onclick={onToggleSidebar}
-        class="w-7 h-7 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-raised transition-colors"
-        title="Toggle sidebar"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" />
-        </svg>
-      </button>
+<header class="h-14 shrink-0 bg-deep border-b border-hairline px-2.5 sm:px-5 flex items-center justify-between gap-2 select-none z-20">
+  <div class="flex items-center gap-2 sm:gap-5 min-w-0">
+    <div class="flex items-center gap-1.5 sm:gap-3">
+      {#if activeSection === 'chat'}
+        <button
+          type="button"
+          onclick={onToggleSidebar}
+          class="w-8 h-8 sm:w-7 sm:h-7 rounded-md flex items-center justify-center text-text-muted hover:text-text hover:bg-raised transition-colors"
+          title="Toggle sidebar"
+          aria-label="Toggle sidebar"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" />
+          </svg>
+        </button>
+      {/if}
       <button
         type="button"
         onclick={() => onSelectSection('home')}
-        class="flex items-center gap-2 hover:opacity-90 transition-opacity"
+        class="flex items-center gap-2 px-1 h-8 hover:opacity-90 transition-opacity"
         title="Home"
+        aria-label="Home"
       >
-        <span class="w-2 h-2 rounded-[2px] bg-accent shrink-0"></span>
+        <span class="w-2.5 h-2.5 sm:w-2 sm:h-2 rounded-[2px] bg-accent shrink-0"></span>
         <span class="text-[15px] font-semibold tracking-tight text-text hidden sm:inline">SillierTavern</span>
       </button>
     </div>
@@ -107,12 +111,25 @@
       Profiles
     </button>
 
+    <button
+      type="button"
+      onclick={() => onSelectSection('profiles')}
+      class="sm:hidden w-8 h-8 rounded-md flex items-center justify-center transition-colors {activeSection === 'profiles' ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
+      title="Profiles & API keys"
+      aria-label="Profiles & API keys"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
+
     {#if activeSection === 'chat'}
       <button
         type="button"
         onclick={onToggleInspector}
-        class="w-7 h-7 rounded-md flex items-center justify-center transition-colors {inspectorOpen ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
+        class="w-8 h-8 sm:w-7 sm:h-7 rounded-md flex items-center justify-center transition-colors {inspectorOpen ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
         title="Toggle Stage & Inspector"
+        aria-label="Toggle Stage & Inspector"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="15" y1="4" x2="15" y2="20" />

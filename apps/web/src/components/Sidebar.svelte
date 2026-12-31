@@ -71,7 +71,7 @@
   });
 </script>
 
-<aside class="w-64 shrink-0 bg-deep border-r border-hairline flex flex-col min-h-0 select-none">
+<aside class="w-64 max-w-[85vw] shrink-0 bg-deep border-r border-hairline flex flex-col min-h-0 select-none pb-[env(safe-area-inset-bottom)]">
   <div class="p-4 pb-2">
     <div class="h-9 bg-bg border border-hairline rounded-lg px-2.5 flex items-center justify-between gap-2 focus-within:border-text-muted">
       <div class="flex items-center gap-2 flex-1 min-w-0">
@@ -87,7 +87,7 @@
           class="w-full bg-transparent text-[13px] text-text placeholder:text-text-muted outline-none"
         />
       </div>
-      <kbd class="text-[11px] font-mono text-text-muted bg-raised border border-hairline rounded px-1.5 py-0.5">⌘K</kbd>
+      <kbd class="hidden sm:inline text-[11px] font-mono text-text-muted bg-raised border border-hairline rounded px-1.5 py-0.5">⌘K</kbd>
     </div>
   </div>
 
@@ -145,7 +145,7 @@
         <button
           type="button"
           onclick={() => onSelectCharacter(ch)}
-          class="w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors {isActive ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
+          class="w-full h-10 sm:h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors {isActive ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
         >
           <div class="flex items-center gap-2.5 min-w-0">
             {#if ch.avatarPath}

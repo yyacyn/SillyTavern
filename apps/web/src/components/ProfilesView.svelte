@@ -188,7 +188,7 @@
       <button
         type="button"
         onclick={() => (subTab = id as typeof subTab)}
-        class="shrink-0 md:w-full h-9 px-3 md:px-2.5 rounded-lg text-left text-xs md:text-[13.5px] transition-colors {subTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
+        class="shrink-0 md:w-full h-9 px-3 md:px-2.5 rounded-lg text-left text-xs md:text-[13.5px] whitespace-nowrap transition-colors {subTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
       >
         {label}
       </button>
@@ -444,12 +444,12 @@
           <p class="text-[13.5px] text-text-sec mt-1">Import from SillyTavern and configure phone LAN PIN lock.</p>
         </div>
 
-        <div class="bg-card border border-hairline rounded-xl p-5 flex items-center justify-between gap-4">
-          <div>
+        <div class="bg-card border border-hairline rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div class="min-w-0">
             <div class="text-sm font-medium text-text">Import from SillyTavern</div>
-            <div class="text-xs text-text-muted font-mono mt-0.5">C:\SillyTavern\data\default-user</div>
+            <div class="text-xs text-text-muted font-mono mt-0.5 truncate">C:\SillyTavern\data\default-user</div>
           </div>
-          <button type="button" disabled={importing} onclick={runImport} class="h-9 px-4 rounded-lg bg-raised border border-hairline text-xs font-medium text-text hover:bg-bg disabled:opacity-50">
+          <button type="button" disabled={importing} onclick={runImport} class="h-9 px-4 rounded-lg bg-raised border border-hairline text-xs font-medium text-text hover:bg-bg disabled:opacity-50 shrink-0 self-start sm:self-auto">
             {importing ? 'Importing...' : 'Run import'}
           </button>
         </div>

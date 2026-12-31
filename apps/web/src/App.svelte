@@ -319,7 +319,7 @@
 
 <svelte:window onkeydown={handleGlobalKey} onclick={handleGlobalClick} />
 
-<div class="h-dvh w-screen flex flex-col overflow-hidden bg-bg text-text">
+<div class="h-dvh w-screen flex flex-col overflow-hidden bg-deep text-text pt-[env(safe-area-inset-top)]">
   <TopBar
     {activeSection}
     {activeProfile}
@@ -379,9 +379,9 @@
           type="button"
           aria-label="Close sidebar"
           onclick={() => (sidebarOpen = false)}
-          class="fixed inset-0 top-14 bg-black/60 z-30 {overlaySidebar ? '' : 'md:hidden'}"
+          class="fixed inset-0 top-[calc(3.5rem+env(safe-area-inset-top))] bg-black/60 z-30 {overlaySidebar ? '' : 'md:hidden'}"
         ></button>
-        <div class="fixed inset-y-0 top-14 left-0 z-40 flex {overlaySidebar ? '' : 'md:static md:z-auto'}">
+        <div class="fixed inset-y-0 top-[calc(3.5rem+env(safe-area-inset-top))] left-0 z-40 flex {overlaySidebar ? '' : 'md:static md:z-auto'}">
           <Sidebar
             bind:this={sidebarRef}
             {characters}
@@ -433,9 +433,9 @@
           type="button"
           aria-label="Close inspector"
           onclick={() => (inspectorOpen = false)}
-          class="fixed inset-0 top-14 bg-black/60 z-30 {overlayInspector ? '' : 'lg:hidden'}"
+          class="fixed inset-0 top-[calc(3.5rem+env(safe-area-inset-top))] bg-black/60 z-30 {overlayInspector ? '' : 'lg:hidden'}"
         ></button>
-        <div class="fixed inset-y-0 top-14 right-0 z-40 flex {overlayInspector ? '' : 'lg:static lg:z-auto'}">
+        <div class="fixed inset-y-0 top-[calc(3.5rem+env(safe-area-inset-top))] right-0 z-40 flex {overlayInspector ? '' : 'lg:static lg:z-auto'}">
           <InspectorPane
             character={activeCharacter}
             gallery={activeGallery}
@@ -502,6 +502,7 @@
               studioInitialMode = mode;
               activeSection = 'studio';
             }}
+            onClose={() => (inspectorOpen = false)}
           />
         </div>
       {/if}
@@ -613,7 +614,7 @@
 />
 
 {#if errorToast}
-  <div class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-raised border border-hairline px-4 py-2 rounded-lg text-xs text-text shadow-xl z-50">
+  <div class="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 bg-raised border border-hairline px-4 py-2 rounded-lg text-xs text-text shadow-xl z-50 max-w-[92vw] truncate">
     {errorToast}
   </div>
 {/if}

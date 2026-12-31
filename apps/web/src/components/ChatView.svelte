@@ -209,7 +209,7 @@
         </div>
       {/if}
 
-      <div class="absolute left-5 bottom-5 flex items-center gap-1.5 bg-deep/85 backdrop-blur-md border border-hairline rounded-lg p-1 text-xs">
+      <div class="absolute left-3 sm:left-5 bottom-3 sm:bottom-5 flex items-center gap-1.5 bg-deep/85 backdrop-blur-md border border-hairline rounded-lg p-1 text-xs">
         <button type="button" onclick={() => cycleSplit(-1)} class="w-6 h-6 rounded-md hover:bg-raised flex items-center justify-center text-text-sec hover:text-text" title="Previous gallery image">‹</button>
         <button
           type="button"
@@ -262,10 +262,10 @@
           <button
             type="button"
             onclick={onNewChat}
-            class="h-8 px-2.5 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text hover:bg-raised transition-colors"
+            class="h-8 px-2 sm:px-2.5 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text hover:bg-raised transition-colors whitespace-nowrap"
             title="Start a fresh chat"
           >
-            + New chat
+            + New<span class="hidden sm:inline"> chat</span>
           </button>
         {/if}
 
@@ -285,10 +285,10 @@
           <button
             type="button"
             onclick={() => (viewMenuOpen = !viewMenuOpen)}
-            class="h-8 px-2.5 rounded-lg bg-card border {viewMenuOpen ? 'border-accent text-text' : 'border-hairline text-text-sec hover:text-text'} text-xs flex items-center gap-1.5 transition-colors"
+            class="h-8 px-2 sm:px-2.5 rounded-lg bg-card border {viewMenuOpen ? 'border-accent text-text' : 'border-hairline text-text-sec hover:text-text'} text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="9" y1="3" x2="9" y2="21" /></svg>
-            <span>View: {currentViewLabel}</span>
+            <span class="hidden sm:inline">View:</span><span>{currentViewLabel}</span>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 9 6 6 6-6" /></svg>
           </button>
 
@@ -320,9 +320,9 @@
 
     <!-- Group Chat Turn Bar -->
     {#if chat?.isGroup}
-      <div class="px-7 py-2.5 bg-deep border-b border-[#292b30] flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs text-text-muted mr-1">Next speaker</span>
+      <div class="px-3.5 sm:px-7 py-2 sm:py-2.5 bg-deep border-b border-[#292b30] flex items-center justify-between gap-2 sm:gap-3 flex-wrap">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <span class="text-xs text-text-muted mr-0.5 sm:mr-1">Next speaker</span>
           {#each chat.members as m (m.id)}
             <div class="inline-flex items-center bg-card border border-hairline rounded-md overflow-hidden text-xs">
               <button
@@ -345,7 +345,7 @@
             </div>
           {/each}
         </div>
-        <span class="text-[11.5px] font-mono text-text-muted">Click member to speak</span>
+        <span class="hidden sm:inline text-[11.5px] font-mono text-text-muted">Click member to speak</span>
       </div>
     {/if}
 
@@ -355,14 +355,14 @@
       </div>
     {:else if viewMode === 'visual_novel'}
       <!-- Visual Novel Mode -->
-      <div class="flex-1 flex flex-col justify-between items-center p-6 overflow-hidden relative bg-gradient-to-b from-[#23252b] via-bg to-[#141518]">
-        <div class="flex-1 min-h-0 flex items-center justify-center w-full max-w-xl py-2">
+      <div class="flex-1 flex flex-col justify-between items-center p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] overflow-hidden relative bg-gradient-to-b from-[#23252b] via-bg to-[#141518]">
+        <div class="flex-1 min-h-0 flex items-center justify-center w-full max-w-xl py-1 sm:py-2">
           {#if activeSplitPath}
             <img src={assetUrl(activeSplitPath)} alt={activeCharacter?.name ?? ''} class="max-h-full rounded-xl border border-hairline object-contain" />
           {/if}
         </div>
 
-        <div class="w-full max-w-4xl bg-[#1b1c20]/95 backdrop-blur-md border border-hairline rounded-2xl px-6 py-5 space-y-3.5 shrink-0">
+        <div class="w-full max-w-4xl bg-[#1b1c20]/95 backdrop-blur-md border border-hairline rounded-2xl px-4 py-3.5 sm:px-6 sm:py-5 space-y-3 sm:space-y-3.5 shrink-0">
           {#if isGenerating}
             <div class="flex items-center gap-3 text-xs font-mono text-text-muted">
               <span class="text-sm font-sans font-medium text-text">{streamingSpeaker || activeCharacter?.name}</span>
@@ -461,8 +461,8 @@
       </div>
 
       <!-- Composer -->
-      <div class="px-3 sm:px-6 pb-3 sm:pb-5 pt-2 shrink-0">
-        <div class="mx-auto {viewMode === 'story' ? 'max-w-[680px]' : 'max-w-[720px]'} bg-card border border-hairline rounded-xl p-3 space-y-2.5">
+      <div class="px-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-5 pt-2 shrink-0">
+        <div class="mx-auto {viewMode === 'story' ? 'max-w-[680px]' : 'max-w-[720px]'} bg-card border border-hairline rounded-xl p-2.5 sm:p-3 space-y-2.5">
           {#if attachedImages.length > 0}
             <div class="flex flex-wrap gap-2">
               {#each attachedImages as img, i}
@@ -505,28 +505,28 @@
             class="w-full resize-none bg-transparent text-sm text-text placeholder:text-text-muted outline-none leading-relaxed"
           ></textarea>
 
-          <div class="flex items-center justify-between pt-1 border-t border-[#292b30]">
-            <div class="flex items-center gap-3">
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#292b30]">
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onclick={() => fileInput?.click()}
-                class="inline-flex items-center gap-1.5 text-xs text-text-sec hover:text-text transition-colors"
+                class="inline-flex items-center gap-1.5 text-xs text-text-sec hover:text-text transition-colors py-1"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
-                Attach media
+                <span>Attach<span class="hidden sm:inline"> media</span></span>
               </button>
               <button
                 type="button"
                 onclick={() => (externalUrlOpen = !externalUrlOpen)}
-                class="inline-flex items-center gap-1 text-xs {externalUrlOpen ? 'text-text' : 'text-text-sec hover:text-text'} transition-colors"
+                class="inline-flex items-center gap-1 text-xs {externalUrlOpen ? 'text-text' : 'text-text-sec hover:text-text'} transition-colors py-1"
               >
-                + Media URL
+                <span class="hidden sm:inline">+ Media</span> URL
               </button>
               {#if onOpenImagine}
                 <button
                   type="button"
                   onclick={() => onOpenImagine?.(inputText.replace(/^\/imagine\s*/i, '').trim())}
-                  class="inline-flex items-center gap-1 text-xs text-text-sec hover:text-text transition-colors"
+                  class="inline-flex items-center gap-1 text-xs text-text-sec hover:text-text transition-colors py-1"
                   title="Generate a scene image with review modal"
                 >
                   Scene
