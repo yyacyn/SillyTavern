@@ -8,7 +8,7 @@ A stripped-down, fast personal RP & Image Studio built around your exact workflo
 
 | Area | Decision |
 |---|---|
-| **Runtime & Stack** | **Bun + Hono + Drizzle (`bun:sqlite`)** backend · **Svelte 5 (Runes) + Vite + Tailwind v4 + `bits-ui`** frontend |
+| **Runtime & Stack** | **Bun + Hono + Prisma ORM (SQLite)** backend · **Svelte 5 (Runes) + Vite + Tailwind v4 + `bits-ui`** frontend |
 | **Launch & Access** | Local web app via `Start.bat` + optional `--app` desktop-style browser window; LAN-accessible for phone with optional PIN/passcode lock; Tauri v2 stays an optional Phase 5 wrapper |
 | **UI & Visual Feel** | **Hybrid layout:** clean dark studio shell (Linear/Claude-like collapsible sidebars & drawers) for app chrome + **Visual-Novel / split-screen chat view** (persistent character portrait/gallery pane beside the chat + optional subtle blurred background) |
 | **Prompt Builder** | Block-based (`Model Spell` · `System` · `Persona` · `Character Card` · `Lorebook` · `Chat History` · `Post-History`) with toggle & reorder + SillyTavern OpenAI Preset JSON import |
@@ -32,9 +32,9 @@ flowchart LR
         Phone["Phone on LAN\n(PIN-protected)"]
     end
 
-    subgraph Local["C:\\RPStudio (Bun + Hono)"]
+    subgraph Local["C:\\SillierTavern (Bun + Hono + Prisma)"]
         API["Hono Server\n(:3000 REST + SSE + Static Svelte 5)"]
-        DB[("SQLite\n(bun:sqlite)")]
+        DB[("SQLite\n(Prisma ORM)")]
         FS["data/assets/\n(avatars, galleries, sheets, videos)"]
         SEC["data/secrets.json\n(server-side only)"]
     end
@@ -218,10 +218,10 @@ Instead of maintaining a huge notebook:
 
 ---
 
-## 5. Proposed Directory Layout (`C:\RPStudio`)
+## 5. Proposed Directory Layout (`C:\SillierTavern`)
 
 ```text
-C:\RPStudio\
+C:\SillierTavern\
 ├── package.json                 # Bun workspaces (apps/web, apps/server, packages/shared)
 ├── Start.bat                    # Launches Bun server, opens browser (--app optional) & Colab, calls /__colab_shutdown on exit
 ├── data/                        # Gitignored local data
@@ -231,9 +231,10 @@ C:\RPStudio\
 ├── packages/
 │   └── shared/                  # Shared Zod schemas & TS types
 ├── apps/
-│   ├── server/                  # Bun + Hono + Drizzle (bun:sqlite)
+│   ├── server/                  # Bun + Hono + Prisma ORM (SQLite)
+│   │   ├── prisma/              # schema.prisma, migrations/
 │   │   └── src/
-│   │       ├── db/              # schema.ts, migrations
+│   │       ├── db/              # client.ts (PrismaClient singleton)
 │   │       ├── middleware/      # lanPinAuth.ts
 │   │       ├── routes/          # characters, chats, groups, lore, profiles, media, gpu, importExport
 │   │       └── services/        # promptBuilder, openaiStream, gradioClient, stImporter, pngCardCodec
@@ -252,7 +253,7 @@ C:\RPStudio\
 ## 6. Phased Build Order
 
 1. **Phase 1 — Repo Scaffold, DB & SillyTavern Importer**
-   - Init `C:\RPStudio` Bun workspace, Drizzle SQLite schema, `secrets.json`, LAN PIN middleware.
+   - Init `C:\SillierTavern` Bun workspace, Prisma SQLite schema (`prisma/schema.prisma`), `secrets.json`, LAN PIN middleware.
    - Build SillyTavern importer + PNG card codec so we verify immediately against your real 140 characters, 130 chats, 7 lorebooks, and 45 galleries.
 2. **Phase 2 — Hybrid Chat UI, Per-Model Spells, Swipes & Groups**
    - Svelte 5 Studio shell + Visual-Novel split-screen chat view.
