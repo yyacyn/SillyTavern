@@ -270,7 +270,7 @@ async function summarizeChatById(
 
   const trimmedTranscript = transcript.length > 28000 ? transcript.slice(-28000) : transcript;
   const promptText =
-    'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 600 words or less. Your response should include nothing but the summary.';
+    'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 600 words or less. Do not output thinking steps. Your response should include nothing but the summary.';
 
   const modelId = (override?.modelId ?? settings.modelId).trim() || profile.modelId || '';
   const apiKey = profile.secretKeyName
@@ -294,7 +294,7 @@ async function summarizeChatById(
         model: modelId,
         stream: false,
         temperature: 0.4,
-        max_tokens: 900,
+        max_tokens: 4096,
         messages: [
           { role: 'system', content: promptText },
           {
@@ -316,9 +316,21 @@ async function summarizeChatById(
     throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 200) || res.statusText}`);
   }
   const data = (await res.json()) as any;
-  const raw = String(data?.choices?.[0]?.message?.content ?? '');
+  const choice = data?.choices?.[0];
+  const rawContent = choice?.message?.content;
+  const raw = Array.isArray(rawContent)
+    ? rawContent.map((p: any) => (typeof p === 'string' ? p : String(p?.text ?? ''))).join('')
+    : String(rawContent ?? '');
   const summary = splitThinkTags(raw).content.trim();
-  if (!summary) throw new Error('Model returned an empty summary.');
+  if (!summary) {
+    const finish = choice?.finish_reason ?? 'unknown';
+    const ateReasoning = Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning || /<think>/i.test(raw));
+    throw new Error(
+      ateReasoning
+        ? `Model spent its output on reasoning without a final summary (finish_reason: ${finish}). Try a non-reasoning model in Summarize settings.`
+        : `Model returned an empty summary (finish_reason: ${finish}).`,
+    );
+  }
 
   meta.summary = summary;
   await prisma.chat.update({
