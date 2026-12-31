@@ -85,7 +85,7 @@
 
   async function selectCharacter(ch: CharacterSummary) {
     activeSection = 'chat';
-    if (window.innerWidth < 768) sidebarOpen = false;
+    if (window.innerWidth < 768 || viewMode === 'split_character' || viewMode === 'story') sidebarOpen = false;
     const full = await api.character(ch.id);
     activeCharacter = full;
     activeGallery = full.mediaAssets ?? [];
@@ -102,7 +102,7 @@
 
   async function selectChat(chatId: string) {
     activeSection = 'chat';
-    if (window.innerWidth < 768) sidebarOpen = false;
+    if (window.innerWidth < 768 || viewMode === 'split_character' || viewMode === 'story') sidebarOpen = false;
     const detail = await api.chat(chatId);
     activeChat = detail;
     const primaryChar = detail.members[0]?.character;
@@ -232,6 +232,7 @@
 
   function changeViewMode(m: ChatViewMode) {
     viewMode = m;
+    if (m === 'split_character' || m === 'story') sidebarOpen = false;
     localStorage.setItem('st_view_mode', m);
   }
 
@@ -275,14 +276,15 @@
         Image Studio &amp; 4-Panel Character Sheet UI arrives in Phase 4.
       </div>
     {:else}
-      {#if sidebarOpen && viewMode !== 'story' && viewMode !== 'split_character'}
+      {#if sidebarOpen}
+        {@const overlaySidebar = viewMode === 'split_character' || viewMode === 'story'}
         <button
           type="button"
           aria-label="Close sidebar"
           onclick={() => (sidebarOpen = false)}
-          class="fixed inset-0 top-14 bg-black/60 z-30 md:hidden"
+          class="fixed inset-0 top-14 bg-black/60 z-30 {overlaySidebar ? '' : 'md:hidden'}"
         ></button>
-        <div class="fixed inset-y-0 top-14 left-0 z-40 flex md:static md:z-auto">
+        <div class="fixed inset-y-0 top-14 left-0 z-40 flex {overlaySidebar ? '' : 'md:static md:z-auto'}">
           <Sidebar
             bind:this={sidebarRef}
             {characters}

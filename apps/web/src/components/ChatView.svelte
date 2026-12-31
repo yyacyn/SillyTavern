@@ -160,9 +160,9 @@
     handleFiles(e.dataTransfer?.files ?? null);
   }}
 >
-  <!-- Split-Character Full-Bleed Image (top banner on mobile, left side on desktop, seamless fade into #1E1F22 chat) -->
+  <!-- Split-Character Full-Bleed Image (top banner on mobile, wide left half on desktop, seamless fade into #1E1F22 chat) -->
   {#if viewMode === 'split_character' && activeCharacter}
-    <div class="w-full h-56 sm:h-64 md:h-auto md:w-[42%] md:max-w-[620px] md:min-w-[300px] shrink-0 relative overflow-hidden select-none bg-[#1a1b1f]">
+    <div class="w-full h-64 sm:h-72 md:h-auto md:w-[50%] md:max-w-[760px] md:min-w-[360px] shrink-0 relative overflow-hidden select-none bg-[#1a1b1f]">
       {#if activeSplitPath}
         <img
           src={assetUrl(activeSplitPath)}

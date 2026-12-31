@@ -125,7 +125,7 @@
 {:else}
   <!-- Assistant Message (sits cleanly on #1E1F22 canvas) -->
   <div class="group flex items-start gap-4">
-    {#if viewMode !== 'compact'}
+    {#if viewMode !== 'compact' && viewMode !== 'split_character'}
       {#if avatarPath}
         <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-16 h-20 sm:w-20 sm:h-24 rounded-xl object-cover object-[50%_15%] bg-card border border-hairline shrink-0 mt-0.5" />
       {:else}
