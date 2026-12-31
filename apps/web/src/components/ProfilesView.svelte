@@ -79,10 +79,41 @@
   let epName = $state('');
   let epUrl = $state('');
   let epModel = $state('');
+  let epSecretRef = $state('');
   let epKey = $state('');
+  let epKeyLabel = $state('');
   let addingNew = $state(false);
   let testingEp = $state(false);
   let testEpResult = $state<{ ok: boolean; latencyMs: number; models: string[]; error?: string } | null>(null);
+
+  let slotEntriesList = $derived(
+    Object.entries(secretSlots)
+      .filter(([, entries]) => entries.length > 0)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+
+  function hasSecretRef(ref: string): boolean {
+    if (!ref) return false;
+    const sep = ref.indexOf('::');
+    if (sep > 0) {
+      const slot = ref.slice(0, sep);
+      const id = ref.slice(sep + 2);
+      return Boolean(secretSlots[slot]?.some((e) => e.id === id) || secrets[slot]);
+    }
+    return Boolean(secrets[ref]);
+  }
+
+  function secretRefLabel(ref: string): string {
+    if (!ref) return 'No key';
+    const sep = ref.indexOf('::');
+    if (sep > 0) {
+      const slot = ref.slice(0, sep);
+      const id = ref.slice(sep + 2);
+      const found = secretSlots[slot]?.find((e) => e.id === id);
+      return found ? found.label : slot;
+    }
+    return ref;
+  }
 
   $effect(() => {
     gatewayUrl = config?.colab_gateway_url?.url ?? '';
@@ -95,7 +126,9 @@
     epName = p.name;
     epUrl = p.baseUrl;
     epModel = p.modelId;
+    epSecretRef = p.secretKeyName || '';
     epKey = '';
+    epKeyLabel = '';
     testEpResult = null;
   }
 
@@ -105,7 +138,9 @@
     epName = '';
     epUrl = '';
     epModel = '';
+    epSecretRef = 'api_key_custom';
     epKey = '';
+    epKeyLabel = '';
     testEpResult = null;
   }
 
@@ -116,7 +151,11 @@
       const res = await api.testProfile({
         profileId,
         baseUrl: epUrl.trim(),
-        apiKey: epKey.trim() || undefined,
+        ...(epSecretRef === '__new__' && epKey.trim()
+          ? { apiKey: epKey.trim() }
+          : epSecretRef && epSecretRef !== '__new__'
+            ? { secretKeyName: epSecretRef }
+            : {}),
       });
       testEpResult = res;
       if (res.ok && !epModel.trim() && res.models[0]) {
@@ -130,15 +169,21 @@
   }
 
   async function saveProfileEdits() {
+    const isNewKey = epSecretRef === '__new__';
     if (addingNew) {
       if (!epName.trim()) return;
       await api.createProfile({
         name: epName.trim(),
         baseUrl: epUrl.trim(),
         modelId: epModel.trim(),
-        apiKey: epKey.trim() || undefined,
+        secretKeyName: isNewKey ? 'api_key_custom' : epSecretRef,
+        ...(isNewKey && epKey.trim()
+          ? { apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() }
+          : {}),
       });
       addingNew = false;
+      epKey = '';
+      epKeyLabel = '';
       statusMsg = `Added endpoint ${epName.trim()}`;
       onRefresh();
       return;
@@ -148,9 +193,12 @@
       name: epName.trim(),
       baseUrl: epUrl.trim(),
       modelId: epModel.trim(),
-      ...(epKey.trim() ? { apiKey: epKey.trim() } : {}),
+      ...(isNewKey
+        ? (epKey.trim() ? { apiKey: epKey.trim(), apiKeyLabel: epKeyLabel.trim() || epName.trim() } : {})
+        : { secretKeyName: epSecretRef }),
     });
     epKey = '';
+    epKeyLabel = '';
     statusMsg = `Saved ${epName.trim()}`;
     onRefresh();
   }
@@ -271,12 +319,33 @@
               </div>
               <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
               <div class="flex flex-wrap gap-2">
-                <input type="password" bind:value={epKey} placeholder="API key (saved in secrets.json)" class="flex-1 min-w-[180px] h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <select
+                  bind:value={epSecretRef}
+                  aria-label="API key"
+                  class="flex-1 min-w-[200px] h-9 px-2.5 bg-card border border-hairline rounded-lg text-xs text-text outline-none"
+                >
+                  <option value="">No API key</option>
+                  {#each slotEntriesList as [slot, entries] (slot)}
+                    <optgroup label={slot}>
+                      <option value={slot}>{slot} (active key)</option>
+                      {#each entries as entry (entry.id)}
+                        <option value={`${slot}::${entry.id}`}>{entry.label}{entry.active ? ' (active)' : ''}</option>
+                      {/each}
+                    </optgroup>
+                  {/each}
+                  <option value="__new__">+ Add new key…</option>
+                </select>
                 <button type="button" disabled={testingEp} onclick={() => testEndpoint()} class="h-9 px-3 rounded-lg bg-raised border border-hairline text-text hover:bg-card disabled:opacity-50">
                   {testingEp ? 'Testing…' : 'Test connection'}
                 </button>
                 <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
               </div>
+              {#if epSecretRef === '__new__'}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input bind:value={epKeyLabel} placeholder="Key label (e.g. unorouter)" class="h-9 px-3 bg-card border border-hairline rounded-lg text-text outline-none" />
+                  <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                </div>
+              {/if}
               {#if testEpResult}
                 <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
                   {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}
@@ -293,7 +362,7 @@
 
           <div class="space-y-1.5">
             {#each profiles as p (p.id)}
-              {@const hasKey = Boolean(p.secretKeyName && secrets[p.secretKeyName])}
+              {@const hasKey = hasSecretRef(p.secretKeyName)}
               <div class="rounded-lg border {p.isActive ? 'bg-raised border-hairline' : 'bg-bg/40 border-[#292b30]'}">
                 <div class="h-11 px-3 flex items-center justify-between gap-2">
                   <button type="button" onclick={() => activate(p.id)} class="flex items-center gap-3 min-w-0 flex-1 text-left">
@@ -302,7 +371,9 @@
                     <span class="text-xs font-mono text-text-muted truncate hidden sm:inline">{p.baseUrl || p.providerType}</span>
                   </button>
                   <div class="flex items-center gap-3 shrink-0 text-xs font-mono">
-                    <span class="{hasKey ? 'text-live' : 'text-text-muted'}">{hasKey ? 'Key saved' : 'No key'}</span>
+                    <span class="{hasKey ? 'text-live' : 'text-text-muted'} max-w-[140px] truncate" title={secretRefLabel(p.secretKeyName)}>
+                      {hasKey ? (p.secretKeyName.includes('::') ? secretRefLabel(p.secretKeyName) : 'Key saved') : 'No key'}
+                    </span>
                     <button type="button" onclick={() => startEditProfile(p)} class="text-text-sec hover:text-text font-sans">
                       {editingId === p.id ? 'Close' : 'Edit'}
                     </button>
@@ -317,17 +388,33 @@
                     </div>
                     <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
                     <div class="flex flex-wrap gap-2">
-                      <input
-                        type="password"
-                        bind:value={epKey}
-                        placeholder={hasKey ? '•••••••••••••••• (enter new key to replace)' : `Paste API key (${p.secretKeyName})`}
-                        class="flex-1 min-w-[180px] h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none"
-                      />
+                      <select
+                        bind:value={epSecretRef}
+                        aria-label="API key"
+                        class="flex-1 min-w-[200px] h-8 px-2 bg-bg border border-hairline rounded-lg text-xs text-text outline-none"
+                      >
+                        <option value="">No API key</option>
+                        {#each slotEntriesList as [slot, entries] (slot)}
+                          <optgroup label={slot}>
+                            <option value={slot}>{slot} (active key)</option>
+                            {#each entries as entry (entry.id)}
+                              <option value={`${slot}::${entry.id}`}>{entry.label}{entry.active ? ' (active)' : ''}</option>
+                            {/each}
+                          </optgroup>
+                        {/each}
+                        <option value="__new__">+ Add new key…</option>
+                      </select>
                       <button type="button" disabled={testingEp} onclick={() => testEndpoint(p.id)} class="h-8 px-3 rounded-lg bg-bg border border-hairline text-text hover:bg-card disabled:opacity-50">
                         {testingEp ? 'Testing…' : 'Test connection'}
                       </button>
                       <button type="button" onclick={saveProfileEdits} class="h-8 px-3.5 rounded-lg bg-accent text-white font-medium">Save</button>
                     </div>
+                    {#if epSecretRef === '__new__'}
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input bind:value={epKeyLabel} placeholder="Key label (e.g. unorouter)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                        <input type="password" bind:value={epKey} placeholder="Paste new API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                      </div>
+                    {/if}
                     {#if testEpResult}
                       <div class="text-[11px] font-mono {testEpResult.ok ? 'text-live' : 'text-danger'} break-words">
                         {testEpResult.ok ? `OK · ${testEpResult.latencyMs} ms · ${testEpResult.models.length} models fetched` : testEpResult.error}

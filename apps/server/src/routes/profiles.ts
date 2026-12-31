@@ -146,6 +146,14 @@ profileRoutes.post('/profiles', async (c) => {
   const name = String(body?.name ?? '').trim();
   if (!name) return c.json({ error: 'name is required' }, 400);
   const defaultPreset = await prisma.preset.findFirst();
+  let secretKeyName = String(
+    body?.secretKeyName ?? `api_key_custom`,
+  ).trim();
+  if (typeof body?.apiKey === 'string' && body.apiKey.trim()) {
+    const slot = secretKeyName.includes('::') ? secretKeyName.slice(0, secretKeyName.indexOf('::')) : (secretKeyName || 'api_key_custom');
+    const entry = addSecretEntry(slot, String(body?.apiKeyLabel ?? name).trim() || name, body.apiKey.trim(), false);
+    secretKeyName = `${slot}::${entry.id}`;
+  }
   const profile = await prisma.modelProfile.create({
     data: {
       name,
@@ -153,21 +161,32 @@ profileRoutes.post('/profiles', async (c) => {
       baseUrl: String(body?.baseUrl ?? ''),
       modelId: String(body?.modelId ?? ''),
       colabModelKey: body?.colabModelKey ? String(body.colabModelKey) : null,
-      secretKeyName: String(body?.secretKeyName ?? `API_KEY_${name.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`),
+      secretKeyName,
       modelSpell: String(body?.modelSpell ?? ''),
       presetId: body?.presetId || defaultPreset?.id || null,
     },
     include: { preset: true },
   });
-  if (typeof body?.apiKey === 'string' && body.apiKey.trim()) {
-    setSecret(profile.secretKeyName, body.apiKey.trim());
-  }
   return c.json(profile, 201);
 });
 
 profileRoutes.patch('/profiles/:id', async (c) => {
   const id = c.req.param('id');
   const body = await c.req.json().catch(() => ({}));
+  const existing = await prisma.modelProfile.findUnique({ where: { id } });
+  if (!existing) return c.json({ error: 'Profile not found' }, 404);
+
+  let nextSecretKeyName: string | undefined =
+    typeof body?.secretKeyName === 'string' ? body.secretKeyName.trim() : undefined;
+
+  if (typeof body?.apiKey === 'string' && body.apiKey.trim()) {
+    const rawSlot = nextSecretKeyName || existing.secretKeyName || 'api_key_custom';
+    const slot = rawSlot.includes('::') ? rawSlot.slice(0, rawSlot.indexOf('::')) : rawSlot;
+    const label = String(body?.apiKeyLabel ?? body?.name ?? existing.name).trim() || existing.name;
+    const entry = addSecretEntry(slot, label, body.apiKey.trim(), false);
+    nextSecretKeyName = `${slot}::${entry.id}`;
+  }
+
   const updated = await prisma.modelProfile.update({
     where: { id },
     data: {
@@ -176,13 +195,11 @@ profileRoutes.patch('/profiles/:id', async (c) => {
       ...(typeof body?.modelId === 'string' ? { modelId: body.modelId.trim() } : {}),
       ...(typeof body?.modelSpell === 'string' ? { modelSpell: body.modelSpell } : {}),
       ...(typeof body?.providerType === 'string' ? { providerType: body.providerType } : {}),
+      ...(nextSecretKeyName !== undefined ? { secretKeyName: nextSecretKeyName } : {}),
       ...(body?.colabModelKey !== undefined ? { colabModelKey: body.colabModelKey || null } : {}),
     },
     include: { preset: true },
   });
-  if (typeof body?.apiKey === 'string' && body.apiKey.trim() && updated.secretKeyName) {
-    setSecret(updated.secretKeyName, body.apiKey.trim());
-  }
   return c.json(updated);
 });
 

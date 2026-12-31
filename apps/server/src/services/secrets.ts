@@ -51,11 +51,21 @@ function writeStore(store: SecretsStore): void {
   fs.writeFileSync(SECRETS_PATH, JSON.stringify(store, null, 2), 'utf8');
 }
 
-export function getSecret(slot: string): string {
-  const envVal = process.env[slot]?.trim();
+export function getSecret(slotOrRef: string): string {
+  if (!slotOrRef) return '';
+  const sepIdx = slotOrRef.indexOf('::');
+  if (sepIdx > 0) {
+    const slot = slotOrRef.slice(0, sepIdx);
+    const id = slotOrRef.slice(sepIdx + 2);
+    const store = readStore();
+    const match = (store[slot] ?? []).find((e) => e.id === id && e.value);
+    if (match) return match.value;
+    return getSecret(slot);
+  }
+  const envVal = process.env[slotOrRef]?.trim();
   if (envVal) return envVal;
   const store = readStore();
-  const entries = store[slot] ?? [];
+  const entries = store[slotOrRef] ?? [];
   const active = entries.find((e) => e.active && e.value);
   if (active) return active.value;
   return entries.at(-1)?.value ?? '';
@@ -79,9 +89,10 @@ export function addSecretEntry(slot: string, label: string, value: string, makeA
   return { id: entry.id, label: entry.label, active: entry.active };
 }
 
-export function setSecret(slot: string, value: string, label = 'Default'): void {
+export function setSecret(slotOrRef: string, value: string, label = 'Default'): void {
   const trimmed = value.trim();
   if (!trimmed) return;
+  const slot = slotOrRef.includes('::') ? slotOrRef.slice(0, slotOrRef.indexOf('::')) : slotOrRef;
   addSecretEntry(slot, label, trimmed, true);
 }
 
