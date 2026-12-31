@@ -17,14 +17,16 @@
   import ChatView from './components/ChatView.svelte';
   import InspectorPane from './components/InspectorPane.svelte';
   import ProfilesView from './components/ProfilesView.svelte';
+  import LandingView from './components/LandingView.svelte';
 
-  let activeSection = $state<'chat' | 'studio' | 'profiles'>('chat');
+  let activeSection = $state<'home' | 'chat' | 'studio' | 'profiles'>('home');
   let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
   let sidebarOpen = $state(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
   let inspectorOpen = $state(typeof window !== 'undefined' ? window.innerWidth >= 1100 : true);
   let searchQuery = $state('');
 
   let characters = $state<CharacterSummary[]>([]);
+  let recentChats = $state<ChatSummary[]>([]);
   let groupChats = $state<ChatSummary[]>([]);
   let lorebooks = $state<LorebookSummary[]>([]);
   let profiles = $state<ModelProfile[]>([]);
@@ -63,13 +65,15 @@
   }
 
   async function bootstrap() {
-    const [chars, groups, books, profBundle] = await Promise.all([
+    const [chars, chatsAll, groups, books, profBundle] = await Promise.all([
       api.characters(),
+      api.chats(),
       api.chats({ isGroup: true }),
       api.lorebooks(),
       api.profilesBundle(),
     ]);
     characters = chars;
+    recentChats = chatsAll;
     groupChats = groups;
     lorebooks = books;
     profiles = profBundle.profiles;
@@ -77,10 +81,6 @@
     personas = profBundle.personas;
     appConfig = profBundle.config;
     secrets = profBundle.secrets;
-
-    if (!activeChat && chars.length > 0) {
-      await selectCharacter(chars[0]);
-    }
   }
 
   async function selectCharacter(ch: CharacterSummary) {
@@ -113,10 +113,11 @@
     }
   }
 
-  async function startNewChat() {
+  async function startNewChat(greetingIdx = 0) {
     if (!activeCharacter) return;
-    const created = await api.createChat({ characterIds: [activeCharacter.id] });
+    const created = await api.createChat({ characterIds: [activeCharacter.id], greetingIdx });
     activeChat = await api.chat(created.id);
+    activeSection = 'chat';
   }
 
   async function runGeneration(opts: { regenerateMessageId?: string; speakerId?: string } = {}) {
@@ -264,7 +265,15 @@
   />
 
   <div class="flex-1 flex min-h-0">
-    {#if activeSection === 'profiles'}
+    {#if activeSection === 'home'}
+      <LandingView
+        {characters}
+        {recentChats}
+        onSelectCharacter={selectCharacter}
+        onSelectChat={selectChat}
+        onOpenNewGroup={() => (groupModalOpen = true)}
+      />
+    {:else if activeSection === 'profiles'}
       <ProfilesView
         {profiles}
         {personas}
@@ -370,6 +379,7 @@
               activeGallery = full.mediaAssets ?? [];
               showToast('Added media to character stage');
             }}
+            onStartChatWithGreeting={(idx) => startNewChat(idx)}
           />
         </div>
       {/if}

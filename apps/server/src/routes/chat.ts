@@ -33,8 +33,9 @@ chatRoutes.get('/chats', async (c) => {
 
 // Get full chat with members, messages, swipes, and child branches
 chatRoutes.get('/chats/:id', async (c) => {
-  const chat = await prisma.chat.findUnique({
-    where: { id: c.req.param('id') },
+  const id = c.req.param('id');
+  let chat = await prisma.chat.findUnique({
+    where: { id },
     include: {
       persona: true,
       branches: { select: { id: true, title: true, branchFromMsgId: true, updatedAt: true } },
@@ -46,6 +47,48 @@ chatRoutes.get('/chats/:id', async (c) => {
     },
   });
   if (!chat) return c.json({ error: 'Chat not found' }, 404);
+
+  // Auto-sync missing alternate_greetings onto the opening message of untouched 1:1 chats
+  if (!chat.isGroup && chat.messages.length === 1 && chat.messages[0].role === 'assistant') {
+    const primaryChar = chat.members[0]?.character;
+    if (primaryChar) {
+      let altGreetings: string[] = [];
+      try {
+        const extra = JSON.parse(primaryChar.extraJson || '{}');
+        if (Array.isArray(extra?.alternate_greetings)) {
+          altGreetings = extra.alternate_greetings.map((g: unknown) => String(g ?? '').trim()).filter(Boolean);
+        }
+      } catch {}
+      const opening = chat.messages[0];
+      const existingSet = new Set(opening.swipes.map((s) => s.content.trim()));
+      const missing = [primaryChar.firstMes?.trim(), ...altGreetings].filter(
+        (g): g is string => Boolean(g) && !existingSet.has(g),
+      );
+      if (missing.length > 0) {
+        const baseIdx = opening.swipes.length;
+        await prisma.swipe.createMany({
+          data: missing.map((content, i) => ({
+            messageId: opening.id,
+            swipeIdx: baseIdx + i,
+            content,
+          })),
+        });
+        chat = await prisma.chat.findUnique({
+          where: { id },
+          include: {
+            persona: true,
+            branches: { select: { id: true, title: true, branchFromMsgId: true, updatedAt: true } },
+            members: { include: { character: true }, orderBy: { sortOrder: 'asc' } },
+            messages: {
+              orderBy: { sortOrder: 'asc' },
+              include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+            },
+          },
+        });
+      }
+    }
+  }
+
   return c.json(chat);
 });
 
@@ -89,13 +132,18 @@ chatRoutes.post('/chats', async (c) => {
     } catch {}
     const allGreetings = [primaryChar.firstMes?.trim(), ...altGreetings].filter((g): g is string => Boolean(g));
     if (allGreetings.length > 0) {
+      const requestedIdx = Number(body?.greetingIdx ?? 0);
+      const activeSwipeIdx =
+        Number.isInteger(requestedIdx) && requestedIdx >= 0 && requestedIdx < allGreetings.length
+          ? requestedIdx
+          : 0;
       await prisma.message.create({
         data: {
           chatId: chat.id,
           role: 'assistant',
           speakerId: primaryChar.id,
           speakerName: primaryChar.name,
-          activeSwipeIdx: 0,
+          activeSwipeIdx,
           sortOrder: 0,
           swipes: {
             create: allGreetings.map((content, idx) => ({ swipeIdx: idx, content })),

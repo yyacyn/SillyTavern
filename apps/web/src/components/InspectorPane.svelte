@@ -15,6 +15,7 @@
     onSetAvatar,
     onSaveCharacter,
     onAddCharacterMedia,
+    onStartChatWithGreeting,
   }: {
     character: CharacterSummary | null;
     gallery: MediaAsset[];
@@ -27,6 +28,7 @@
     onSetAvatar: (filePath: string) => void;
     onSaveCharacter: (patch: Record<string, string>) => void;
     onAddCharacterMedia: (payload: { url?: string; dataUrl?: string }) => void;
+    onStartChatWithGreeting: (greetingIdx: number) => void;
   } = $props();
 
   let activeTab = $state<'stage' | 'card' | 'ai' | 'lore'>('stage');
@@ -535,16 +537,28 @@
         <div class="bg-bg border border-hairline rounded-xl p-4 space-y-2">
           <div class="flex items-center justify-between text-xs">
             <span class="font-mono text-text-sec">#1 · Main greeting</span>
-            <button
-              type="button"
-              onclick={() => {
-                editingGreetingIdx = -1;
-                editingGreetingText = cFirstMes;
-              }}
-              class="text-text-muted hover:text-text"
-            >
-              Edit
-            </button>
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                onclick={() => {
+                  greetingsModalOpen = false;
+                  onStartChatWithGreeting(0);
+                }}
+                class="text-accent hover:underline"
+              >
+                Start chat
+              </button>
+              <button
+                type="button"
+                onclick={() => {
+                  editingGreetingIdx = -1;
+                  editingGreetingText = cFirstMes;
+                }}
+                class="text-text-muted hover:text-text"
+              >
+                Edit
+              </button>
+            </div>
           </div>
           {#if editingGreetingIdx === -1}
             <textarea bind:value={editingGreetingText} rows="5" class="w-full p-2.5 bg-card border border-hairline rounded-lg text-xs text-text outline-none"></textarea>
@@ -565,6 +579,16 @@
             <div class="flex items-center justify-between text-xs">
               <span class="font-mono text-text-muted">#{idx + 2} · Alternate</span>
               <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  onclick={() => {
+                    greetingsModalOpen = false;
+                    onStartChatWithGreeting(idx + 1);
+                  }}
+                  class="text-accent hover:underline"
+                >
+                  Start chat
+                </button>
                 <button
                   type="button"
                   onclick={() => {

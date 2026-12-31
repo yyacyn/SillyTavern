@@ -2,7 +2,7 @@
   import type { ModelProfile } from '../lib/types';
 
   let {
-    activeSection = 'chat',
+    activeSection = 'home',
     activeProfile = null,
     sidebarOpen = true,
     inspectorOpen = true,
@@ -10,11 +10,11 @@
     onToggleSidebar,
     onToggleInspector,
   }: {
-    activeSection: 'chat' | 'studio' | 'profiles';
+    activeSection: 'home' | 'chat' | 'studio' | 'profiles';
     activeProfile: ModelProfile | null;
     sidebarOpen: boolean;
     inspectorOpen: boolean;
-    onSelectSection: (s: 'chat' | 'studio' | 'profiles') => void;
+    onSelectSection: (s: 'home' | 'chat' | 'studio' | 'profiles') => void;
     onToggleSidebar: () => void;
     onToggleInspector: () => void;
   } = $props();
@@ -33,10 +33,15 @@
           <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" />
         </svg>
       </button>
-      <div class="flex items-center gap-2">
+      <button
+        type="button"
+        onclick={() => onSelectSection('home')}
+        class="flex items-center gap-2 hover:opacity-90 transition-opacity"
+        title="Home"
+      >
         <span class="w-2 h-2 rounded-[2px] bg-accent shrink-0"></span>
         <span class="text-[15px] font-semibold tracking-tight text-text hidden sm:inline">SillierTavern</span>
-      </div>
+      </button>
     </div>
 
     <nav class="flex items-center gap-1 bg-bg border border-[#292b30] rounded-lg p-1">

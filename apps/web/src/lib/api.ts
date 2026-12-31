@@ -48,7 +48,7 @@ export const api = {
     return req<ChatSummary[]>(`/api/chats${s ? `?${s}` : ''}`);
   },
   chat: (id: string) => req<ChatDetail>(`/api/chats/${id}`),
-  createChat: (payload: { characterIds: string[]; title?: string; isGroup?: boolean }) =>
+  createChat: (payload: { characterIds: string[]; title?: string; isGroup?: boolean; greetingIdx?: number }) =>
     req<ChatSummary>('/api/chats', { method: 'POST', body: JSON.stringify(payload) }),
   updateChat: (id: string, payload: Record<string, unknown>) =>
     req<ChatDetail>(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

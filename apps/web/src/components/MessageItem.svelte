@@ -225,14 +225,14 @@
             <button
               type="button"
               onclick={() => {
-                if (isLastAssistant && message.activeSwipeIdx === swipeCount - 1) {
+                if (isLastAssistant && message.sortOrder > 0 && message.activeSwipeIdx === swipeCount - 1) {
                   onRegenerate(message.id);
                 } else {
                   onSwipe(message.id, (message.activeSwipeIdx + 1) % swipeCount);
                 }
               }}
               class="hover:text-text px-0.5"
-              title={isLastAssistant && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
+              title={isLastAssistant && message.sortOrder > 0 && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
             >
               ›
             </button>
