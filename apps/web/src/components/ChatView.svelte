@@ -232,9 +232,9 @@
         <h1 class="text-[16px] font-medium text-text truncate">
           {chat?.isGroup ? chat.title : (activeCharacter?.name ?? 'Select a character')}
         </h1>
-        {#if chat}
+        {#if chat && estimatedTokens > 0}
           <span class="text-xs font-mono text-text-muted truncate hidden sm:inline">
-            {chat.messages.length} turns{#if estimatedTokens > 0} · {(estimatedTokens / 1000).toFixed(1)}k / {Math.round(contextSize / 1000)}k ctx{/if}
+            {(estimatedTokens / 1000).toFixed(1)}k / {Math.round(contextSize / 1000)}k ctx
           </span>
         {/if}
       </div>

@@ -162,7 +162,6 @@
             {/if}
             <span class="text-[13px] truncate">{ch.name}</span>
           </div>
-          <span class="text-[11.5px] font-mono text-text-muted shrink-0">{ch._count?.chatMembers ?? 0}</span>
         </button>
 
         {#if isActive && activeChat?.branches && activeChat.branches.length > 0}

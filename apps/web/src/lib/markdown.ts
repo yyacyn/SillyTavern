@@ -32,7 +32,12 @@ export function assetUrl(relPath: string | null | undefined): string {
 
 export function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Date(iso).toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   } catch {
     return '';
   }
