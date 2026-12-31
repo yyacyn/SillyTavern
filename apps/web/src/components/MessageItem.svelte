@@ -110,7 +110,7 @@
         {/if}
         {@html renderProse(activeSwipe?.content ?? '')}
       </div>
-      <div class="flex items-center gap-3 text-[11.5px] text-text-muted opacity-0 group-hover:opacity-100 transition-opacity px-1">
+      <div class="flex items-center gap-3 text-[11.5px] text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity px-1">
         <button type="button" onclick={startEdit} class="inline-flex items-center gap-1 hover:text-text transition-colors">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
           Edit
@@ -145,7 +145,7 @@
             <span class="text-xs font-mono text-text-muted truncate">{activeSwipe.modelName}</span>
           {/if}
         </div>
-        <div class="flex items-center gap-2.5 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+        <div class="flex items-center gap-2.5 text-text-muted opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
           <button type="button" onclick={startEdit} class="hover:text-text transition-colors" title="Edit message">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
           </button>

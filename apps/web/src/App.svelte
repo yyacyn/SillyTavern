@@ -20,8 +20,8 @@
 
   let activeSection = $state<'chat' | 'studio' | 'profiles'>('chat');
   let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
-  let sidebarOpen = $state(true);
-  let inspectorOpen = $state(true);
+  let sidebarOpen = $state(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
+  let inspectorOpen = $state(typeof window !== 'undefined' ? window.innerWidth >= 1100 : true);
   let searchQuery = $state('');
 
   let characters = $state<CharacterSummary[]>([]);
@@ -85,6 +85,7 @@
 
   async function selectCharacter(ch: CharacterSummary) {
     activeSection = 'chat';
+    if (window.innerWidth < 768) sidebarOpen = false;
     const full = await api.character(ch.id);
     activeCharacter = full;
     activeGallery = full.mediaAssets ?? [];
@@ -101,6 +102,7 @@
 
   async function selectChat(chatId: string) {
     activeSection = 'chat';
+    if (window.innerWidth < 768) sidebarOpen = false;
     const detail = await api.chat(chatId);
     activeChat = detail;
     const primaryChar = detail.members[0]?.character;
@@ -248,7 +250,7 @@
 
 <svelte:window onkeydown={handleGlobalKey} />
 
-<div class="h-screen w-screen flex flex-col overflow-hidden bg-bg text-text">
+<div class="h-dvh w-screen flex flex-col overflow-hidden bg-bg text-text">
   <TopBar
     {activeSection}
     {activeProfile}
@@ -274,18 +276,26 @@
       </div>
     {:else}
       {#if sidebarOpen && viewMode !== 'story' && viewMode !== 'split_character'}
-        <Sidebar
-          bind:this={sidebarRef}
-          {characters}
-          {groupChats}
-          activeCharacterId={activeCharacter?.id ?? null}
-          {activeChat}
-          {searchQuery}
-          onSearchChange={(q) => (searchQuery = q)}
-          onSelectCharacter={selectCharacter}
-          onSelectChat={selectChat}
-          onOpenNewGroup={() => (groupModalOpen = true)}
-        />
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onclick={() => (sidebarOpen = false)}
+          class="fixed inset-0 top-14 bg-black/60 z-30 md:hidden"
+        ></button>
+        <div class="fixed inset-y-0 top-14 left-0 z-40 flex md:static md:z-auto">
+          <Sidebar
+            bind:this={sidebarRef}
+            {characters}
+            {groupChats}
+            activeCharacterId={activeCharacter?.id ?? null}
+            {activeChat}
+            {searchQuery}
+            onSearchChange={(q) => (searchQuery = q)}
+            onSelectCharacter={selectCharacter}
+            onSelectChat={selectChat}
+            onOpenNewGroup={() => (groupModalOpen = true)}
+          />
+        </div>
       {/if}
 
       <ChatView
@@ -315,25 +325,33 @@
       />
 
       {#if inspectorOpen && viewMode === 'studio'}
-        <InspectorPane
-          character={activeCharacter}
-          gallery={activeGallery}
-          {activeProfile}
-          {activePreset}
-          {matchedLore}
-          {lorebooks}
-          onSaveSpell={async (spell) => {
-            if (!activeProfile) return;
-            await api.updateProfile(activeProfile.id, { modelSpell: spell });
-            await bootstrap();
-          }}
-          onSavePreset={async (patch) => {
-            if (!activePreset) return;
-            await api.updatePreset(activePreset.id, patch);
-            await bootstrap();
-          }}
-          onSetAvatar={handleSetAvatar}
-        />
+        <button
+          type="button"
+          aria-label="Close inspector"
+          onclick={() => (inspectorOpen = false)}
+          class="fixed inset-0 top-14 bg-black/60 z-30 lg:hidden"
+        ></button>
+        <div class="fixed inset-y-0 top-14 right-0 z-40 flex lg:static lg:z-auto">
+          <InspectorPane
+            character={activeCharacter}
+            gallery={activeGallery}
+            {activeProfile}
+            {activePreset}
+            {matchedLore}
+            {lorebooks}
+            onSaveSpell={async (spell) => {
+              if (!activeProfile) return;
+              await api.updateProfile(activeProfile.id, { modelSpell: spell });
+              await bootstrap();
+            }}
+            onSavePreset={async (patch) => {
+              if (!activePreset) return;
+              await api.updatePreset(activePreset.id, patch);
+              await bootstrap();
+            }}
+            onSetAvatar={handleSetAvatar}
+          />
+        </div>
       {/if}
     {/if}
   </div>

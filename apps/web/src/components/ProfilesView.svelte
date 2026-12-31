@@ -74,15 +74,15 @@
   }
 </script>
 
-<div class="flex-1 flex min-h-0 bg-bg">
-  <!-- Left Settings Nav -->
-  <aside class="w-64 shrink-0 bg-deep border-r border-hairline p-4 space-y-1 select-none">
-    <div class="px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
+<div class="flex-1 flex flex-col md:flex-row min-h-0 bg-bg">
+  <!-- Settings Nav (horizontal strip on mobile, sidebar on desktop) -->
+  <aside class="w-full md:w-64 shrink-0 bg-deep border-b md:border-b-0 md:border-r border-hairline p-2.5 md:p-4 flex md:flex-col gap-1 overflow-x-auto select-none">
+    <div class="hidden md:block px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
     {#each [['connections', 'Connections'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
       <button
         type="button"
         onclick={() => (subTab = id as typeof subTab)}
-        class="w-full h-9 px-2.5 rounded-lg text-left text-[13.5px] transition-colors {subTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
+        class="shrink-0 md:w-full h-9 px-3 md:px-2.5 rounded-lg text-left text-xs md:text-[13.5px] transition-colors {subTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-sec hover:bg-card hover:text-text'}"
       >
         {label}
       </button>
@@ -90,7 +90,7 @@
   </aside>
 
   <!-- Right Settings Canvas -->
-  <div class="flex-1 overflow-y-auto px-12 py-8">
+  <div class="flex-1 overflow-y-auto px-4 sm:px-8 md:px-12 py-5 sm:py-8">
     <div class="max-w-[820px] space-y-6">
       {#if statusMsg}
         <div class="px-3.5 py-2 rounded-lg bg-card border border-hairline text-xs font-mono text-live flex justify-between items-center">
