@@ -163,18 +163,26 @@ app.post('/api/import/sillytavern', async (c) => {
   }
 });
 
-// ── Static Assets (/assets/*) ──
+// ── Static Assets (/assets/* — checks Vite dist/assets first, then user data/assets) ──
+const WEB_DIST_DIR = path.resolve(import.meta.dir, '../../web/dist');
+
 app.get('/assets/*', (c) => {
   const rel = decodeURIComponent(c.req.path.replace(/^\/assets\//, ''));
-  const abs = path.resolve(ASSETS_DIR, rel);
-  if (!abs.startsWith(path.resolve(ASSETS_DIR)) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-    return c.text('Not found', 404);
+
+  const distAbs = path.resolve(WEB_DIST_DIR, 'assets', rel);
+  if (distAbs.startsWith(path.resolve(WEB_DIST_DIR, 'assets')) && fs.existsSync(distAbs) && fs.statSync(distAbs).isFile()) {
+    return new Response(Bun.file(distAbs));
   }
-  return new Response(Bun.file(abs));
+
+  const userAbs = path.resolve(ASSETS_DIR, rel);
+  if (userAbs.startsWith(path.resolve(ASSETS_DIR)) && fs.existsSync(userAbs) && fs.statSync(userAbs).isFile()) {
+    return new Response(Bun.file(userAbs));
+  }
+
+  return c.text('Not found', 404);
 });
 
 // ── Built Svelte SPA fallback (when running compiled production build) ──
-const WEB_DIST_DIR = path.resolve(import.meta.dir, '../../web/dist');
 app.get('*', (c) => {
   if (c.req.path.startsWith('/api/')) return c.json({ error: 'Not found' }, 404);
   const rel = c.req.path === '/' ? 'index.html' : c.req.path.replace(/^\/+/, '');
