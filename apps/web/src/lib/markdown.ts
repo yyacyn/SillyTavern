@@ -23,6 +23,12 @@ function renderMediaTag(url: string, alt = ''): string {
 
 export function renderProse(raw: string): string {
   if (!raw) return '';
+  // Strip any inline reasoning/thought blocks (closed or still streaming)
+  const stripped = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/gi, '')
+    .trim();
+  if (!stripped) return '';
 
   // Extract safe HTML <img> / <video> tags and Markdown ![alt](url) before escaping HTML
   const slots: string[] = [];
@@ -32,7 +38,7 @@ export function renderProse(raw: string): string {
     return `@@MEDIA_SLOT_${idx}@@`;
   };
 
-  let text = raw
+  let text = stripped
     // Raw HTML <img ... src="https://...">
     .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*?>/gi, (_, src) =>
       isSafeMediaUrl(src) ? hold(renderMediaTag(src)) : '',

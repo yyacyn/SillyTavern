@@ -170,6 +170,18 @@
   });
 
   let stageImage = $derived(selectedThumbPath || character?.avatarPath || null);
+  let stageSummary = $derived.by(() => {
+    const raw = character?.description || character?.scenario || character?.personality || '';
+    if (!raw.trim()) return '';
+    return raw
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[#>*_`~]+/g, ' ')
+      .replace(/\{\{char\}\}/gi, character?.name || 'Character')
+      .replace(/\{\{user\}\}/gi, 'you')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 320);
+  });
   const isVideo = (p: string | null) => Boolean(p && (/\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/')));
 
   function handleStageFile(files: FileList | null) {
@@ -263,6 +275,16 @@
             <div class="text-xs font-mono text-text-sec">{gallery.length} gallery assets</div>
           </div>
         </div>
+
+        {#if stageSummary}
+          <div class="bg-card border border-[#292b30] rounded-xl p-3 space-y-1.5 select-text">
+            <div class="flex items-center justify-between text-[11.5px]">
+              <span class="font-medium text-text-sec">Summary</span>
+              <button type="button" onclick={() => (activeTab = 'card')} class="text-accent hover:underline">Full card</button>
+            </div>
+            <p class="text-xs text-text-muted leading-relaxed line-clamp-4">{stageSummary}</p>
+          </div>
+        {/if}
 
         <!-- Add external URL or upload local media to Stage / Gallery -->
         <div class="flex items-center gap-1.5">

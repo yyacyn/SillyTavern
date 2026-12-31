@@ -50,7 +50,6 @@
 
   let isGenerating = $state(false);
   let streamingText = $state('');
-  let streamingReasoning = $state('');
   let streamingModel = $state('');
   let streamingSpeaker = $state('');
   let abortCtrl: AbortController | null = null;
@@ -209,7 +208,6 @@
     if (!activeChat || isGenerating) return;
     isGenerating = true;
     streamingText = '';
-    streamingReasoning = '';
     streamingModel = '';
     streamingSpeaker = '';
     abortCtrl = new AbortController();
@@ -225,7 +223,6 @@
             streamingSpeaker = info.speakerName;
           },
           onMeta: (m) => (streamingModel = m),
-          onReasoning: (r) => (streamingReasoning += r),
           onToken: (t) => (streamingText += t),
           onDone: async () => {
             if (activeChat) activeChat = await api.chat(activeChat.id);
@@ -449,7 +446,6 @@
         {chatLoading}
         {isGenerating}
         {streamingText}
-        {streamingReasoning}
         {streamingModel}
         {streamingSpeaker}
         {estimatedTokens}

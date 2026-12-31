@@ -11,7 +11,6 @@
     chatLoading = false,
     isGenerating = false,
     streamingText = '',
-    streamingReasoning = '',
     streamingModel = '',
     streamingSpeaker = '',
     estimatedTokens = 0,
@@ -37,7 +36,6 @@
     chatLoading?: boolean;
     isGenerating: boolean;
     streamingText: string;
-    streamingReasoning: string;
     streamingModel: string;
     streamingSpeaker: string;
     estimatedTokens: number;
@@ -448,11 +446,6 @@
                     <span class="text-xs font-mono text-text-muted">{streamingModel}</span>
                   {/if}
                 </div>
-                {#if streamingReasoning}
-                  <div class="bg-card border border-[#292b30] rounded-lg p-3 text-xs text-text-muted whitespace-pre-wrap">
-                    {streamingReasoning}
-                  </div>
-                {/if}
                 <div class="text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64] text-text">
                   {@html renderProse(streamingText || '…')}
                 </div>

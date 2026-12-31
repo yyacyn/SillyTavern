@@ -472,21 +472,16 @@ chatRoutes.post('/chats/:id/generate', async (c) => {
         await stream.writeSSE({ event: 'meta', data: JSON.stringify({ modelName }) });
       } else if (ev.type === 'reasoning' && ev.text) {
         fullReasoning += ev.text;
-        await stream.writeSSE({ event: 'reasoning', data: JSON.stringify({ text: ev.text }) });
       } else if (ev.type === 'token' && ev.text) {
         fullContent += ev.text;
         await stream.writeSSE({ event: 'token', data: JSON.stringify({ text: ev.text }) });
       }
     }
 
-    // Parse inline <think> tags if reasoning wasn't streamed separately
-    let savedContent = fullContent;
-    let savedReasoning: string | null = fullReasoning.trim() || null;
-    if (!savedReasoning) {
-      const parsed = splitThinkTags(fullContent);
-      savedContent = parsed.content;
-      savedReasoning = parsed.reasoning;
-    }
+    // Always strip inline <think> tags even if reasoning was also streamed separately
+    const parsed = splitThinkTags(fullContent);
+    const savedContent = parsed.content;
+    const savedReasoning: string | null = fullReasoning.trim() || parsed.reasoning || null;
 
     let savedMessage;
     if (regenerateMessageId) {

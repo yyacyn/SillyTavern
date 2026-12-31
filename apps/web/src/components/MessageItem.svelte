@@ -28,7 +28,6 @@
 
   let editing = $state(false);
   let draft = $state('');
-  let thinkOpen = $state(false);
 
   let activeSwipe = $derived(message.swipes[message.activeSwipeIdx] ?? message.swipes[0]);
   let swipeCount = $derived(message.swipes.length);
@@ -161,25 +160,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Collapsible Reasoning (<think>) -->
-      {#if activeSwipe?.reasoning}
-        <div class="bg-card border border-[#292b30] rounded-lg overflow-hidden">
-          <button
-            type="button"
-            onclick={() => (thinkOpen = !thinkOpen)}
-            class="w-full px-3 py-2 flex items-center justify-between text-xs font-mono text-text-muted hover:text-text-sec transition-colors"
-          >
-            <span>Reasoning</span>
-            <svg class="transition-transform {thinkOpen ? 'rotate-180' : ''}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-          {#if thinkOpen}
-            <div class="px-3 pb-3 pt-2 border-t border-[#292b30] text-xs text-text-muted whitespace-pre-wrap leading-relaxed">
-              {activeSwipe.reasoning}
-            </div>
-          {/if}
-        </div>
-      {/if}
 
       <!-- Content or Inline Editor -->
       {#if editing}
