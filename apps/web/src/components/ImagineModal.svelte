@@ -117,16 +117,12 @@
       prompt = initialPrompt;
       if (!mediaEndpointUrl && colabEndpointUrl) endpointChoice = 'colab';
       else endpointChoice = 'default';
-      if (originImagePath) {
-        useOriginRef = true;
-        useAvatarRef = false;
-        selectedRefIds = [];
-      } else if (character?.avatarPath) {
-        useOriginRef = false;
+      // Never auto-select origin when swiping; keep it clickable and default to avatar
+      useOriginRef = false;
+      if (character?.avatarPath) {
         useAvatarRef = true;
         selectedRefIds = [];
       } else {
-        useOriginRef = false;
         useAvatarRef = false;
         selectedRefIds = imageGallery[0] ? [imageGallery[0].id] : [];
       }

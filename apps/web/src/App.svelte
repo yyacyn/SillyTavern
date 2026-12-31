@@ -268,8 +268,24 @@
   }
 
   async function handleDeleteMessage(msgId: string) {
-    await api.deleteMessage(msgId);
+    const res = await api.deleteMessage(msgId);
     if (activeChat) activeChat = await api.chat(activeChat.id);
+    if (res.deletedMedia && activeCharacter) {
+      const full = await api.character(activeCharacter.id);
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
+    }
+  }
+
+  async function handleDeleteSwipe(msgId: string, swipeIdx: number) {
+    const res = await api.deleteSwipe(msgId, swipeIdx);
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+    if (res.deletedMedia && activeCharacter) {
+      const full = await api.character(activeCharacter.id);
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
+    }
+    showToast(res.deletedMessage ? 'Deleted message' : 'Deleted swipe');
   }
 
   async function handleSwipeMessage(msgId: string, nextIdx: number) {
@@ -466,6 +482,7 @@
         onStop={() => abortCtrl?.abort()}
         onEditMessage={handleEditMessage}
         onDeleteMessage={handleDeleteMessage}
+        onDeleteSwipe={handleDeleteSwipe}
         onSwipeMessage={handleSwipeMessage}
         onRegenerateMessage={(id) => runGeneration({ regenerateMessageId: id })}
         onBranchMessage={handleBranchMessage}

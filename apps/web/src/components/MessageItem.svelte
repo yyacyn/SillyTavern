@@ -13,6 +13,7 @@
     mediaPrompts = {},
     onEdit,
     onDelete,
+    onDeleteSwipe,
     onSwipe,
     onRegenerate,
     onBranch,
@@ -29,6 +30,7 @@
     mediaPrompts?: Record<string, string>;
     onEdit: (msgId: string, content: string) => void;
     onDelete: (msgId: string) => void;
+    onDeleteSwipe?: (msgId: string, swipeIdx: number) => void;
     onSwipe: (msgId: string, nextIdx: number) => void;
     onRegenerate: (msgId: string) => void;
     onBranch: (msgId: string) => void;
@@ -38,6 +40,7 @@
 
   let editing = $state(false);
   let draft = $state('');
+  let confirmDelete = $state(false);
 
   let activeSwipe = $derived(message.swipes[message.activeSwipeIdx] ?? message.swipes[0]);
   let swipeCount = $derived(message.swipes.length);
@@ -86,9 +89,37 @@
           </span>
         {/if}
         <button type="button" onclick={startEdit} class="hover:text-text">Edit</button>
-        <button type="button" onclick={() => onDelete(message.id)} class="hover:text-danger">Delete</button>
+        <button type="button" onclick={() => (confirmDelete = !confirmDelete)} class="hover:text-danger">Delete</button>
       </div>
     </div>
+
+    {#if confirmDelete}
+      <div class="flex flex-wrap items-center justify-end gap-2 p-2 rounded-lg bg-card border border-hairline text-xs">
+        <button type="button" onclick={() => (confirmDelete = false)} class="px-2.5 py-1 rounded-md bg-raised text-text-sec hover:text-text">Cancel</button>
+        {#if message.role === 'assistant' && swipeCount > 1 && onDeleteSwipe}
+          <button
+            type="button"
+            onclick={() => {
+              confirmDelete = false;
+              onDeleteSwipe?.(message.id, message.activeSwipeIdx);
+            }}
+            class="px-2.5 py-1 rounded-md bg-bg border border-danger/50 text-danger hover:bg-danger/10"
+          >
+            Delete swipe ({message.activeSwipeIdx + 1}/{swipeCount})
+          </button>
+        {/if}
+        <button
+          type="button"
+          onclick={() => {
+            confirmDelete = false;
+            onDelete(message.id);
+          }}
+          class="px-2.5 py-1 rounded-md bg-danger text-white font-medium"
+        >
+          Delete message
+        </button>
+      </div>
+    {/if}
 
     {#if editing}
       <div class="space-y-2">
@@ -177,11 +208,40 @@
           <button type="button" onclick={startEdit} class="hover:text-text transition-colors" title="Edit message">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
           </button>
-          <button type="button" onclick={() => onDelete(message.id)} class="hover:text-danger transition-colors" title="Delete message">
+          <button type="button" onclick={() => (confirmDelete = !confirmDelete)} class="hover:text-danger transition-colors" title="Delete message">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
           </button>
         </div>
       </div>
+
+      {#if confirmDelete}
+        <div class="flex flex-wrap items-center justify-end gap-2 p-2.5 rounded-lg bg-card border border-hairline text-xs">
+          <span class="text-text-muted mr-auto">Delete this response?</span>
+          <button type="button" onclick={() => (confirmDelete = false)} class="px-2.5 py-1 rounded-md bg-raised text-text-sec hover:text-text">Cancel</button>
+          {#if swipeCount > 1 && onDeleteSwipe}
+            <button
+              type="button"
+              onclick={() => {
+                confirmDelete = false;
+                onDeleteSwipe?.(message.id, message.activeSwipeIdx);
+              }}
+              class="px-2.5 py-1 rounded-md bg-bg border border-danger/50 text-danger hover:bg-danger/10"
+            >
+              Delete swipe ({message.activeSwipeIdx + 1}/{swipeCount})
+            </button>
+          {/if}
+          <button
+            type="button"
+            onclick={() => {
+              confirmDelete = false;
+              onDelete(message.id);
+            }}
+            class="px-2.5 py-1 rounded-md bg-danger text-white font-medium"
+          >
+            Delete message
+          </button>
+        </div>
+      {/if}
 
       <!-- Content or Inline Editor -->
       {#if editing}

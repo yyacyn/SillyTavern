@@ -21,6 +21,7 @@
     onStop,
     onEditMessage,
     onDeleteMessage,
+    onDeleteSwipe,
     onSwipeMessage,
     onRegenerateMessage,
     onBranchMessage,
@@ -48,6 +49,7 @@
     onStop: () => void;
     onEditMessage: (msgId: string, content: string) => void;
     onDeleteMessage: (msgId: string) => void;
+    onDeleteSwipe?: (msgId: string, swipeIdx: number) => void;
     onSwipeMessage: (msgId: string, nextIdx: number) => void;
     onRegenerateMessage: (msgId: string) => void;
     onBranchMessage: (msgId: string) => void;
@@ -420,6 +422,7 @@
               {mediaPrompts}
               onEdit={onEditMessage}
               onDelete={onDeleteMessage}
+              {onDeleteSwipe}
               onSwipe={onSwipeMessage}
               onRegenerate={onRegenerateMessage}
               onBranch={onBranchMessage}

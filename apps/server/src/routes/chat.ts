@@ -456,9 +456,90 @@ chatRoutes.patch('/messages/:id', async (c) => {
 });
 
 // Delete message (cascades swipes)
+async function cleanupGeneratedAssets(mediaPathsJsons: string[]): Promise<boolean> {
+  const paths = new Set<string>();
+  for (const raw of mediaPathsJsons) {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      if (Array.isArray(parsed)) {
+        for (const p of parsed) {
+          if (typeof p === 'string' && p.startsWith('generated/')) paths.add(p);
+        }
+      }
+    } catch {}
+  }
+  if (paths.size === 0) return false;
+
+  let removedAny = false;
+  for (const rel of paths) {
+    // Never delete if currently used as a character's avatar
+    const usedAsAvatar = await prisma.character.count({
+      where: { OR: [{ avatarPath: rel }, { chatAvatarPath: rel }] },
+    });
+    if (usedAsAvatar > 0) continue;
+
+    await prisma.mediaAsset.deleteMany({ where: { filePath: rel } });
+    const abs = path.resolve(ASSETS_DIR, rel);
+    if (abs.startsWith(path.resolve(ASSETS_DIR)) && fs.existsSync(abs)) {
+      try {
+        fs.unlinkSync(abs);
+      } catch {}
+    }
+    removedAny = true;
+  }
+  return removedAny;
+}
+
 chatRoutes.delete('/messages/:id', async (c) => {
-  await prisma.message.delete({ where: { id: c.req.param('id') } });
-  return c.json({ ok: true });
+  const id = c.req.param('id');
+  const existing = await prisma.message.findUnique({
+    where: { id },
+    include: { swipes: { select: { mediaPathsJson: true } } },
+  });
+  if (!existing) return c.json({ ok: true, deletedMedia: false });
+  const deletedMedia = await cleanupGeneratedAssets(existing.swipes.map((s) => s.mediaPathsJson));
+  await prisma.message.delete({ where: { id } });
+  return c.json({ ok: true, deletedMedia });
+});
+
+chatRoutes.delete('/messages/:id/swipes/:swipeIdx', async (c) => {
+  const id = c.req.param('id');
+  const swipeIdx = Number(c.req.param('swipeIdx'));
+  if (!Number.isFinite(swipeIdx)) return c.json({ error: 'Invalid swipe index' }, 400);
+
+  const msg = await prisma.message.findUnique({
+    where: { id },
+    include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+  });
+  if (!msg) return c.json({ error: 'Message not found' }, 404);
+
+  const target = msg.swipes.find((s) => s.swipeIdx === swipeIdx) ?? msg.swipes[swipeIdx];
+  if (!target) return c.json({ error: 'Swipe not found' }, 404);
+
+  const deletedMedia = await cleanupGeneratedAssets([target.mediaPathsJson]);
+
+  if (msg.swipes.length <= 1) {
+    await prisma.message.delete({ where: { id } });
+    return c.json({ ok: true, deletedMessage: true, deletedMedia });
+  }
+
+  await prisma.swipe.delete({ where: { id: target.id } });
+  const remaining = msg.swipes.filter((s) => s.id !== target.id);
+  for (let i = 0; i < remaining.length; i++) {
+    if (remaining[i].swipeIdx !== i) {
+      await prisma.swipe.update({
+        where: { id: remaining[i].id },
+        data: { swipeIdx: i },
+      });
+    }
+  }
+  const nextActive = Math.max(0, Math.min(msg.activeSwipeIdx, remaining.length - 1));
+  const updated = await prisma.message.update({
+    where: { id },
+    data: { activeSwipeIdx: nextActive },
+    include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+  });
+  return c.json({ ok: true, deletedMessage: false, deletedMedia, message: updated });
 });
 
 // Branch chat from a specific message

@@ -73,7 +73,13 @@ export const api = {
     req<Message>(`/api/chats/${chatId}/messages`, { method: 'POST', body: JSON.stringify(payload) }),
   updateMessage: (id: string, payload: { content?: string; activeSwipeIdx?: number }) =>
     req<Message>(`/api/messages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  deleteMessage: (id: string) => req<{ ok: boolean }>(`/api/messages/${id}`, { method: 'DELETE' }),
+  deleteMessage: (id: string) =>
+    req<{ ok: boolean; deletedMedia?: boolean }>(`/api/messages/${id}`, { method: 'DELETE' }),
+  deleteSwipe: (messageId: string, swipeIdx: number) =>
+    req<{ ok: boolean; deletedMessage?: boolean; deletedMedia?: boolean; message?: Message }>(
+      `/api/messages/${messageId}/swipes/${swipeIdx}`,
+      { method: 'DELETE' },
+    ),
   branchChat: (chatId: string, messageId: string, title?: string) =>
     req<ChatSummary>(`/api/chats/${chatId}/branch`, {
       method: 'POST',
