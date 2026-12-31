@@ -2,6 +2,7 @@ import type {
   CharacterSummary,
   ChatDetail,
   ChatSummary,
+  GpuStatus,
   LorebookSummary,
   MatchedLore,
   Message,
@@ -125,6 +126,26 @@ export const api = {
       body: JSON.stringify({ pin }),
     }),
   authStatus: () => req<{ pinEnabled: boolean }>('/api/auth/status'),
+
+  gpuStatus: () => req<GpuStatus>('/api/gpu/status'),
+  gpuLoadLlm: (key: string, vision = false) =>
+    req<{ ok: boolean; status: string; key: string; activeProfile?: ModelProfile }>('/api/gpu/llm', {
+      method: 'POST',
+      body: JSON.stringify({ key, vision }),
+    }),
+  gpuLoadMedia: (key: string) =>
+    req<{ ok: boolean; status: string; key: string }>('/api/gpu/media', {
+      method: 'POST',
+      body: JSON.stringify({ key }),
+    }),
+  gpuStop: (target: 'all' | 'llm' | 'media' = 'all') =>
+    req<{ ok: boolean }>('/api/gpu/stop', {
+      method: 'POST',
+      body: JSON.stringify({ target }),
+    }),
+  gpuLogs: (lines = 80) =>
+    req<{ logs: string; busy: boolean; busy_label: string | null; last_error: string | null }>(`/api/gpu/logs?lines=${lines}`),
+  gpuShutdown: () => req<{ ok: boolean }>('/api/gpu/shutdown', { method: 'POST' }),
 };
 
 export interface StreamHandlers {

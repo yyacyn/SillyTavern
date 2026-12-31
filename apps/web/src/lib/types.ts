@@ -134,3 +134,20 @@ export interface LorebookSummary {
   isGlobal: boolean;
   _count?: { entries: number };
 }
+
+export interface GpuStatus {
+  configured: boolean;
+  online: boolean;
+  locked?: boolean;
+  unauthorized?: boolean;
+  endpoint?: string;
+  llm?: string | null;
+  media?: string | null;
+  busy?: boolean;
+  busyLabel?: string | null;
+  lastError?: string | null;
+  error?: string;
+  gpu?: { name: string; used_mb: number; total_mb: number } | null;
+  availableLlms?: Array<{ key: string; description: string; vram_gb?: number; has_vision?: boolean }>;
+  availableMedia?: Array<{ key: string; description: string; kind: string }>;
+}

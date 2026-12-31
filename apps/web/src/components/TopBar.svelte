@@ -1,23 +1,38 @@
 <script lang="ts">
-  import type { ModelProfile } from '../lib/types';
+  import type { GpuStatus, ModelProfile } from '../lib/types';
 
   let {
     activeSection = 'home',
     activeProfile = null,
+    gpuStatus = null,
     sidebarOpen = true,
     inspectorOpen = true,
     onSelectSection,
+    onOpenGpuDrawer,
     onToggleSidebar,
     onToggleInspector,
   }: {
     activeSection: 'home' | 'chat' | 'studio' | 'profiles';
     activeProfile: ModelProfile | null;
+    gpuStatus: GpuStatus | null;
     sidebarOpen: boolean;
     inspectorOpen: boolean;
     onSelectSection: (s: 'home' | 'chat' | 'studio' | 'profiles') => void;
+    onOpenGpuDrawer: () => void;
     onToggleSidebar: () => void;
     onToggleInspector: () => void;
   } = $props();
+
+  let gpuPillVram = $derived(
+    gpuStatus?.online && gpuStatus.gpu?.total_mb
+      ? `${gpuStatus.gpu.name.replace(/^NVIDIA\s+/i, '')} · ${(gpuStatus.gpu.used_mb / 1024).toFixed(1)}/${(gpuStatus.gpu.total_mb / 1024).toFixed(1)} GB`
+      : null,
+  );
+  let activeModelLabel = $derived(
+    gpuStatus?.online
+      ? (gpuStatus.busy ? 'Loading…' : (gpuStatus.llm || gpuStatus.media || 'Idle'))
+      : (activeProfile?.colabModelKey || activeProfile?.modelId || activeProfile?.name || 'Offline'),
+  );
 </script>
 
 <header class="h-14 shrink-0 bg-deep border-b border-hairline px-3 sm:px-5 flex items-center justify-between gap-2 select-none z-20">
@@ -71,15 +86,17 @@
   <div class="flex items-center gap-2 sm:gap-4 shrink-0">
     <button
       type="button"
-      onclick={() => onSelectSection('profiles')}
-      class="flex items-center gap-2 bg-card border border-hairline rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-mono hover:bg-raised transition-colors max-w-[140px] sm:max-w-none"
-      title="Active LLM profile & GPU"
+      onclick={onOpenGpuDrawer}
+      class="flex items-center gap-2 bg-card border border-hairline rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-mono hover:bg-raised transition-colors max-w-[160px] sm:max-w-none tabular-nums"
+      title="Open Colab GPU Controller"
     >
-      <span class="w-1.5 h-1.5 rounded-full shrink-0 {activeProfile?.baseUrl ? 'bg-live' : 'bg-text-muted'}"></span>
-      <span class="text-text-sec truncate">{activeProfile?.providerType === 'colab' ? 'Colab' : activeProfile?.name ?? 'No profile'}</span>
-      {#if activeProfile?.colabModelKey || activeProfile?.modelId}
-        <span class="text-text font-medium hidden md:inline">{activeProfile.colabModelKey || activeProfile.modelId}</span>
+      <span class="w-1.5 h-1.5 rounded-full shrink-0 {gpuStatus?.online ? (gpuStatus.busy ? 'bg-accent' : 'bg-live') : 'bg-text-muted'}"></span>
+      {#if gpuPillVram}
+        <span class="text-text-sec hidden md:inline">{gpuPillVram}</span>
+      {:else if gpuStatus?.online}
+        <span class="text-text-sec hidden md:inline">Colab</span>
       {/if}
+      <span class="text-text font-medium truncate">{activeModelLabel}</span>
     </button>
 
     <button

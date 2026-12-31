@@ -5,6 +5,7 @@
     ChatDetail,
     ChatSummary,
     ChatViewMode,
+    GpuStatus,
     LorebookSummary,
     MatchedLore,
     MediaAsset,
@@ -18,6 +19,7 @@
   import InspectorPane from './components/InspectorPane.svelte';
   import ProfilesView from './components/ProfilesView.svelte';
   import LandingView from './components/LandingView.svelte';
+  import GpuDrawer from './components/GpuDrawer.svelte';
 
   let activeSection = $state<'home' | 'chat' | 'studio' | 'profiles'>('home');
   let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
@@ -52,6 +54,8 @@
   let groupModalOpen = $state(false);
   let groupTitle = $state('');
   let groupMemberIds = $state<string[]>([]);
+  let gpuDrawerOpen = $state(false);
+  let gpuStatus = $state<GpuStatus | null>(null);
   let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
   let sidebarRef: Sidebar | undefined = $state();
@@ -84,7 +88,24 @@
     appConfig = profBundle.config;
     secrets = profBundle.secrets;
     secretSlots = profBundle.secretSlots ?? {};
+    refreshGpuStatus();
   }
+
+  async function refreshGpuStatus() {
+    try {
+      gpuStatus = await api.gpuStatus();
+    } catch {
+      gpuStatus = null;
+    }
+  }
+
+  $effect(() => {
+    const ms = gpuDrawerOpen || gpuStatus?.busy ? 3000 : 20000;
+    const id = setInterval(() => {
+      if (!document.hidden) refreshGpuStatus();
+    }, ms);
+    return () => clearInterval(id);
+  });
 
   async function selectCharacter(ch: CharacterSummary) {
     activeSection = 'chat';
@@ -270,8 +291,9 @@
   });
 
   function handleGlobalKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && lightboxUrl) {
-      lightboxUrl = null;
+    if (e.key === 'Escape') {
+      if (lightboxUrl) lightboxUrl = null;
+      else if (gpuDrawerOpen) gpuDrawerOpen = false;
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -295,9 +317,14 @@
   <TopBar
     {activeSection}
     {activeProfile}
+    {gpuStatus}
     {sidebarOpen}
     {inspectorOpen}
     onSelectSection={(s) => (activeSection = s)}
+    onOpenGpuDrawer={() => {
+      gpuDrawerOpen = true;
+      refreshGpuStatus();
+    }}
     onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
     onToggleInspector={() => (inspectorOpen = !inspectorOpen)}
   />
@@ -525,6 +552,15 @@
     </button>
   </div>
 {/if}
+
+<GpuDrawer
+  open={gpuDrawerOpen}
+  status={gpuStatus}
+  onClose={() => (gpuDrawerOpen = false)}
+  onStatusChange={refreshGpuStatus}
+  onProfileActivated={bootstrap}
+  onOpenConnections={() => (activeSection = 'profiles')}
+/>
 
 {#if errorToast}
   <div class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-raised border border-hairline px-4 py-2 rounded-lg text-xs text-text shadow-xl z-50">

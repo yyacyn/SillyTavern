@@ -10,6 +10,7 @@ import { listSecretStatuses, setSecret } from './services/secrets';
 import { importFromSillyTavern } from './services/stImporter';
 import { chatRoutes } from './routes/chat';
 import { profileRoutes } from './routes/profiles';
+import { gpuRoutes } from './routes/gpu';
 
 const app = new Hono();
 
@@ -211,9 +212,10 @@ app.get('/api/characters/:id/export.png', async (c) => {
   });
 });
 
-// ── Mounted Route Modules (Chats, Groups, Streaming, Profiles, Presets) ──
+// ── Mounted Route Modules (Chats, Groups, Streaming, Profiles, Presets, GPU) ──
 app.route('/api', chatRoutes);
 app.route('/api', profileRoutes);
+app.route('/api', gpuRoutes);
 
 // ── Lorebooks & Secrets ──
 app.get('/api/lorebooks', async (c) => {

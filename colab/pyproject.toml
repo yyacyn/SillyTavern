@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rpstudio-colab"
+version = "0.1.0"
+description = "Authenticated single-endpoint Colab GPU gateway for SillierTavern (LLM + Image/Video)"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.9",
+    "huggingface_hub>=0.25",
+    "pyngrok>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rpstudio_colab*"]
