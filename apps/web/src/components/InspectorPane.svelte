@@ -51,7 +51,6 @@
   let advOpen = $state(false);
   let confirmDeleteChar = $state(false);
   let selectedThumbPath = $state<string | null>(null);
-  let mediaUrlInput = $state('');
   let mediaFileInput: HTMLInputElement | undefined = $state();
 
   // Character card editable fields
@@ -195,13 +194,6 @@
     reader.readAsDataURL(file);
   }
 
-  function addStageUrl() {
-    const u = mediaUrlInput.trim();
-    if (!/^https?:\/\//i.test(u)) return;
-    onAddCharacterMedia({ url: u });
-    mediaUrlInput = '';
-  }
-
   function commitPreset(extra: Record<string, unknown> = {}) {
     onSavePreset({
       temperature: temp,
@@ -290,18 +282,13 @@
           </button>
         {/if}
 
-        <!-- Add external URL or upload local media to Stage / Gallery -->
-        <div class="flex items-center gap-1.5">
-          <input
-            type="url"
-            bind:value={mediaUrlInput}
-            onkeydown={(e) => e.key === 'Enter' && addStageUrl()}
-            placeholder="Paste image/video URL..."
-            class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text placeholder:text-text-muted outline-none focus:border-text-muted"
-          />
-          <button type="button" onclick={addStageUrl} class="h-8 px-2.5 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-card">Add</button>
-          <button type="button" onclick={() => mediaFileInput?.click()} class="h-8 px-2.5 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text" title="Upload local image/video">↑</button>
-        </div>
+        <button
+          type="button"
+          onclick={() => mediaFileInput?.click()}
+          class="w-full h-8 px-3 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text hover:bg-raised transition-colors"
+        >
+          + Upload gallery media
+        </button>
 
         {#if gallery.length > 0}
           <div class="grid grid-cols-4 gap-2">

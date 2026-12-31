@@ -59,8 +59,6 @@
 
   let inputText = $state('');
   let attachedImages = $state<string[]>([]);
-  let externalUrlOpen = $state(false);
-  let externalUrlInput = $state('');
   let viewMenuOpen = $state(false);
   let splitGalleryIdx = $state(-1); // -1 = character default avatar
   let splitPickerOpen = $state(false);
@@ -139,14 +137,6 @@
       };
       reader.readAsDataURL(file);
     }
-  }
-
-  function addExternalUrl() {
-    const u = externalUrlInput.trim();
-    if (!/^https?:\/\//i.test(u)) return;
-    attachedImages = [...attachedImages, u];
-    externalUrlInput = '';
-    externalUrlOpen = false;
   }
 
   function cycleSplit(delta: number) {
@@ -490,19 +480,6 @@
             </div>
           {/if}
 
-          {#if externalUrlOpen}
-            <div class="flex items-center gap-2">
-              <input
-                type="url"
-                bind:value={externalUrlInput}
-                onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addExternalUrl())}
-                placeholder="Paste external image or video URL (https://...)"
-                class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text placeholder:text-text-muted outline-none focus:border-text-muted"
-              />
-              <button type="button" onclick={addExternalUrl} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg">Add</button>
-            </div>
-          {/if}
-
           <textarea
             bind:value={inputText}
             onkeydown={handleKeydown}
@@ -520,13 +497,6 @@
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
                 <span>Attach<span class="hidden sm:inline"> media</span></span>
-              </button>
-              <button
-                type="button"
-                onclick={() => (externalUrlOpen = !externalUrlOpen)}
-                class="inline-flex items-center gap-1 text-xs {externalUrlOpen ? 'text-text' : 'text-text-sec hover:text-text'} transition-colors py-1"
-              >
-                <span class="hidden sm:inline">+ Media</span> URL
               </button>
               {#if onOpenImagine}
                 <button
