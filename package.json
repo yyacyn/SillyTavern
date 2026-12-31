@@ -9,11 +9,11 @@
   "scripts": {
     "start": "bun apps/server/src/index.ts",
     "dev": "bun --watch apps/server/src/index.ts",
-    "dev:web": "bun --cwd apps/web run dev",
-    "build": "bun --cwd apps/web run build",
-    "db:generate": "bun --cwd apps/server run db:generate",
-    "db:push": "bun --cwd apps/server run db:push",
-    "db:studio": "bun --cwd apps/server run db:studio",
+    "dev:web": "bun run --cwd apps/web dev",
+    "build": "bun run --cwd apps/web build",
+    "db:generate": "bun run --cwd apps/server db:generate",
+    "db:push": "bun run --cwd apps/server db:push",
+    "db:studio": "bun run --cwd apps/server db:studio",
     "import:st": "bun apps/server/src/cli/importSillyTavern.ts",
     "typecheck": "bun --filter '*' typecheck"
   }
