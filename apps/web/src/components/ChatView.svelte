@@ -29,6 +29,7 @@
     onSetCharacterAvatar,
     onNewChat,
     onOpenImagine,
+    onRegenerateImage,
   }: {
     chat: ChatDetail | null;
     activeCharacter: CharacterSummary | null;
@@ -55,6 +56,7 @@
     onSetCharacterAvatar: (filePath: string) => void;
     onNewChat: () => void;
     onOpenImagine?: (opts?: { hint?: string; mode?: 'now' | 'scenario'; sourceMessage?: string }) => void;
+    onRegenerateImage?: (msgId: string, prompt: string) => void;
   } = $props();
 
   let inputText = $state('');
@@ -418,6 +420,17 @@
                 ? (m) => {
                     const text = m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '';
                     onOpenImagine?.({ mode: 'now', sourceMessage: text });
+                  }
+                : undefined}
+              onRegenerateImage={onRegenerateImage
+                ? (m) => {
+                    const sw = m.swipes[m.activeSwipeIdx] ?? m.swipes[0];
+                    let paths: string[] = [];
+                    try {
+                      paths = JSON.parse(sw?.mediaPathsJson || '[]');
+                    } catch {}
+                    const foundPrompt = paths.map((p) => mediaPrompts[p]).find(Boolean) ?? '';
+                    onRegenerateImage?.(m.id, foundPrompt);
                   }
                 : undefined}
             />

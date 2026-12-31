@@ -17,6 +17,7 @@
     onRegenerate,
     onBranch,
     onGenerateImage,
+    onRegenerateImage,
   }: {
     message: Message;
     avatarPath?: string | null;
@@ -32,6 +33,7 @@
     onRegenerate: (msgId: string) => void;
     onBranch: (msgId: string) => void;
     onGenerateImage?: (msg: Message) => void;
+    onRegenerateImage?: (msg: Message) => void;
   } = $props();
 
   let editing = $state(false);
@@ -48,6 +50,11 @@
   });
 
   const isVideoPath = (p: string) => /\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/');
+  let isImageGenMessage = $derived(
+    mediaPaths.length > 0 &&
+      !(activeSwipe?.content ?? '').trim() &&
+      (activeSwipe?.modelName === 'image-gen' || activeSwipe?.modelName === 'video-gen'),
+  );
 
   function startEdit() {
     draft = activeSwipe?.content ?? '';
@@ -228,14 +235,18 @@
             <button
               type="button"
               onclick={() => {
-                if (isLastAssistant && message.sortOrder > 0 && message.activeSwipeIdx === swipeCount - 1) {
-                  onRegenerate(message.id);
+                if (
+                  (isImageGenMessage || (isLastAssistant && message.sortOrder > 0)) &&
+                  message.activeSwipeIdx === swipeCount - 1
+                ) {
+                  if (isImageGenMessage && onRegenerateImage) onRegenerateImage(message);
+                  else onRegenerate(message.id);
                 } else {
                   onSwipe(message.id, (message.activeSwipeIdx + 1) % swipeCount);
                 }
               }}
               class="hover:text-text px-1.5 sm:px-0.5 py-0.5"
-              title={isLastAssistant && message.sortOrder > 0 && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
+              title={(isImageGenMessage || (isLastAssistant && message.sortOrder > 0)) && message.activeSwipeIdx === swipeCount - 1 ? 'Generate new swipe' : 'Next swipe'}
             >
               ›
             </button>
@@ -253,7 +264,14 @@
                 Image
               </button>
             {/if}
-            <button type="button" onclick={() => onRegenerate(message.id)} class="hover:text-text transition-colors">
+            <button
+              type="button"
+              onclick={() => {
+                if (isImageGenMessage && onRegenerateImage) onRegenerateImage(message);
+                else onRegenerate(message.id);
+              }}
+              class="hover:text-text transition-colors"
+            >
               Regenerate
             </button>
             <button type="button" onclick={() => onBranch(message.id)} class="inline-flex items-center gap-1.5 hover:text-text transition-colors">

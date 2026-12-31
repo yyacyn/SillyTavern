@@ -476,6 +476,37 @@
           imagineSourceMessage = opts?.sourceMessage ?? '';
           imagineModalOpen = true;
         }}
+        onRegenerateImage={async (msgId, savedPrompt) => {
+          if (!activeChat) return;
+          if (!savedPrompt.trim()) {
+            showToast('No saved prompt found for this image');
+            return;
+          }
+          showToast('Generating new image swipe…');
+          try {
+            await api.generateMedia({
+              characterId: activeCharacter?.id ?? null,
+              prompt: savedPrompt,
+              refPaths: activeCharacter?.avatarPath ? [activeCharacter.avatarPath] : [],
+              steps: 4,
+              seed: -1,
+              width: 1024,
+              height: 1024,
+              kind: 'scene',
+              endpointUrl: appConfig?.media_endpoint_url?.url || undefined,
+              regenerateMessageId: msgId,
+            });
+            activeChat = await api.chat(activeChat.id);
+            if (activeCharacter) {
+              const full = await api.character(activeCharacter.id);
+              activeCharacter = full;
+              activeGallery = full.mediaAssets ?? [];
+            }
+            showToast('Added new image swipe');
+          } catch (e: any) {
+            showToast(e?.message ?? 'Image swipe failed');
+          }
+        }}
       />
 
       {#if inspectorOpen}

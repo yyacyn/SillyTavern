@@ -166,9 +166,33 @@ mediaRoutes.post('/media/generate', async (c) => {
       include: { character: { select: { id: true, name: true } } },
     });
 
-    // Optionally insert generated media into chat
+    // Optionally insert generated media into chat (or append a new swipe when regenerateMessageId is set)
     let message = null;
-    if (body?.attachToChatId) {
+    if (body?.regenerateMessageId) {
+      const msgId = String(body.regenerateMessageId);
+      const existing = await prisma.message.findUnique({
+        where: { id: msgId },
+        include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+      });
+      if (existing) {
+        const nextIdx = existing.swipes.length;
+        await prisma.swipe.create({
+          data: {
+            messageId: msgId,
+            swipeIdx: nextIdx,
+            content: '',
+            modelName: kind === 'video' ? 'video-gen' : 'image-gen',
+            mediaPathsJson: JSON.stringify([relPath]),
+          },
+        });
+        message = await prisma.message.update({
+          where: { id: msgId },
+          data: { activeSwipeIdx: nextIdx },
+          include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+        });
+        await prisma.chat.update({ where: { id: existing.chatId }, data: { updatedAt: new Date() } });
+      }
+    } else if (body?.attachToChatId) {
       const chatId = String(body.attachToChatId);
       const lastMsg = await prisma.message.findFirst({
         where: { chatId },
@@ -234,6 +258,12 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const charName = char?.name || 'Character';
   const userName = defaultPersona?.name || 'User';
 
+  let chatSummary = '';
+  try {
+    const meta = JSON.parse(chat.groupSettingsJson || '{}');
+    if (typeof meta?.summary === 'string') chatSummary = meta.summary.trim();
+  } catch {}
+
   const recentText = sourceMessage
     ? `${charName}: ${sourceMessage.slice(0, 2400)}`
     : [...chat.messages]
@@ -296,6 +326,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
             role: 'system',
             content: [
               char?.description ? `Character (${charName}):\n${char.description.slice(0, 1500)}` : '',
+              chatSummary ? `Story summary so far:\n${chatSummary}` : '',
               recentText ? `Recent chat context:\n${recentText}` : '',
             ].filter(Boolean).join('\n\n'),
           },

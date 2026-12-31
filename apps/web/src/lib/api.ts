@@ -193,6 +193,7 @@ export const api = {
     endpointUrl?: string;
     apiName?: string;
     attachToChatId?: string;
+    regenerateMessageId?: string;
   }) =>
     req<{ ok: boolean; asset: any; message?: Message | null }>('/api/media/generate', {
       method: 'POST',
