@@ -20,14 +20,67 @@
   let gatewayUrl = $state('');
   let gatewayKey = $state('');
   let mediaUrl = $state('');
+  let mediaKey = $state('');
   let lanPin = $state('');
   let statusMsg = $state('');
   let importing = $state(false);
+
+  // Selected chat profile editor + add new endpoint state
+  let editingId = $state<string | null>(null);
+  let epName = $state('');
+  let epUrl = $state('');
+  let epModel = $state('');
+  let epKey = $state('');
+  let addingNew = $state(false);
 
   $effect(() => {
     gatewayUrl = config?.colab_gateway_url?.url ?? '';
     mediaUrl = config?.media_endpoint_url?.url ?? '';
   });
+
+  function startEditProfile(p: ModelProfile) {
+    addingNew = false;
+    editingId = editingId === p.id ? null : p.id;
+    epName = p.name;
+    epUrl = p.baseUrl;
+    epModel = p.modelId;
+    epKey = '';
+  }
+
+  function startAddProfile() {
+    editingId = null;
+    addingNew = !addingNew;
+    epName = '';
+    epUrl = '';
+    epModel = '';
+    epKey = '';
+  }
+
+  async function saveProfileEdits() {
+    if (addingNew) {
+      if (!epName.trim()) return;
+      await api.createProfile({
+        name: epName.trim(),
+        baseUrl: epUrl.trim(),
+        modelId: epModel.trim(),
+        apiKey: epKey.trim() || undefined,
+      });
+      addingNew = false;
+      statusMsg = `Added endpoint ${epName.trim()}`;
+      onRefresh();
+      return;
+    }
+    if (!editingId) return;
+    await api.updateProfile(editingId, {
+      name: epName.trim(),
+      baseUrl: epUrl.trim(),
+      modelId: epModel.trim(),
+      ...(epKey.trim() ? { apiKey: epKey.trim() } : {}),
+    });
+    epKey = '';
+    statusMsg = `Saved ${epName.trim()}`;
+    onRefresh();
+  }
 
   async function saveGateway() {
     await api.setConfig('colab_gateway_url', { url: gatewayUrl.trim() });
@@ -36,7 +89,11 @@
       await api.setSecret('GATEWAY_API_KEY', gatewayKey.trim());
       gatewayKey = '';
     }
-    statusMsg = 'Saved connection settings';
+    if (mediaKey.trim()) {
+      await api.setSecret('IMAGE_API_KEY', mediaKey.trim());
+      mediaKey = '';
+    }
+    statusMsg = 'Saved connection settings and API keys';
     onRefresh();
   }
 
@@ -126,30 +183,86 @@
         </div>
 
         <div class="bg-card border border-hairline rounded-xl p-5 space-y-3">
-          <div class="text-sm font-medium text-text">Chat endpoints</div>
-          <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-medium text-text">Chat endpoints &amp; API keys</div>
+            <button type="button" onclick={startAddProfile} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg">
+              {addingNew ? 'Cancel' : '+ Add endpoint'}
+            </button>
+          </div>
+
+          {#if addingNew}
+            <div class="p-3.5 rounded-lg bg-bg border border-hairline space-y-2.5 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input bind:value={epName} placeholder="Profile name (e.g. OpenRouter)" class="h-9 px-3 bg-card border border-hairline rounded-lg text-text outline-none" />
+                <input bind:value={epModel} placeholder="Model ID (optional)" class="h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+              </div>
+              <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+              <div class="flex gap-2">
+                <input type="password" bind:value={epKey} placeholder="API key (saved in secrets.json)" class="flex-1 h-9 px-3 bg-card border border-hairline rounded-lg font-mono text-text outline-none" />
+                <button type="button" onclick={saveProfileEdits} class="h-9 px-4 rounded-lg bg-accent text-white font-medium">Add</button>
+              </div>
+            </div>
+          {/if}
+
+          <div class="space-y-1.5">
             {#each profiles as p (p.id)}
-              <button
-                type="button"
-                onclick={() => activate(p.id)}
-                class="w-full h-11 px-3 rounded-lg flex items-center justify-between text-left transition-colors {p.isActive ? 'bg-raised border border-hairline' : 'hover:bg-bg'}"
-              >
-                <div class="flex items-center gap-3 min-w-0">
-                  <span class="w-1.5 h-1.5 rounded-full {p.isActive ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
-                  <span class="text-[13.5px] {p.isActive ? 'text-text font-medium' : 'text-text-sec'} w-32 shrink-0 truncate">{p.name}</span>
-                  <span class="text-xs font-mono text-text-muted truncate">{p.baseUrl || p.providerType}</span>
+              {@const hasKey = Boolean(p.secretKeyName && secrets[p.secretKeyName])}
+              <div class="rounded-lg border {p.isActive ? 'bg-raised border-hairline' : 'bg-bg/40 border-[#292b30]'}">
+                <div class="h-11 px-3 flex items-center justify-between gap-2">
+                  <button type="button" onclick={() => activate(p.id)} class="flex items-center gap-3 min-w-0 flex-1 text-left">
+                    <span class="w-1.5 h-1.5 rounded-full {p.isActive ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
+                    <span class="text-[13.5px] {p.isActive ? 'text-text font-medium' : 'text-text-sec'} w-28 shrink-0 truncate">{p.name}</span>
+                    <span class="text-xs font-mono text-text-muted truncate hidden sm:inline">{p.baseUrl || p.providerType}</span>
+                  </button>
+                  <div class="flex items-center gap-3 shrink-0 text-xs font-mono">
+                    <span class="{hasKey ? 'text-live' : 'text-text-muted'}">{hasKey ? 'Key saved' : 'No key'}</span>
+                    <button type="button" onclick={() => startEditProfile(p)} class="text-text-sec hover:text-text font-sans">
+                      {editingId === p.id ? 'Close' : 'Edit'}
+                    </button>
+                  </div>
                 </div>
-                <span class="text-xs font-mono {p.isActive ? 'text-live' : 'text-text-muted'} shrink-0">
-                  {p.isActive ? 'Active' : 'Select'}
-                </span>
-              </button>
+
+                {#if editingId === p.id}
+                  <div class="px-3 pb-3 pt-2 border-t border-[#292b30] space-y-2.5 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input bind:value={epName} placeholder="Name" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                      <input bind:value={epModel} placeholder="Model ID (optional)" class="h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                    </div>
+                    <input bind:value={epUrl} placeholder="Base URL (https://.../v1)" class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                    <div class="flex gap-2">
+                      <input
+                        type="password"
+                        bind:value={epKey}
+                        placeholder={hasKey ? '•••••••••••••••• (enter new key to replace)' : `Paste API key (${p.secretKeyName})`}
+                        class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none"
+                      />
+                      <button type="button" onclick={saveProfileEdits} class="h-8 px-3.5 rounded-lg bg-accent text-white font-medium">Save</button>
+                    </div>
+                  </div>
+                {/if}
+              </div>
             {/each}
           </div>
         </div>
 
-        <div class="bg-card border border-hairline rounded-xl p-5 space-y-2.5">
-          <div class="text-sm font-medium text-text">Image and video endpoint</div>
-          <input bind:value={mediaUrl} placeholder="HF Space URL or Colab gateway" class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
+        <div class="bg-card border border-hairline rounded-xl p-5 space-y-3">
+          <div>
+            <div class="text-sm font-medium text-text">Image and video generation</div>
+            <div class="text-xs text-text-muted">HF Space / Gradio URL and API key (falls back to GATEWAY_API_KEY for your Colab tunnel)</div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <div class="md:col-span-3 space-y-1.5">
+              <span class="text-xs text-text-sec block">Endpoint URL</span>
+              <input bind:value={mediaUrl} placeholder="HF Space URL or Colab gateway" class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
+            </div>
+            <div class="md:col-span-2 space-y-1.5">
+              <div class="flex justify-between text-xs">
+                <span class="font-mono text-text-sec">IMAGE_API_KEY</span>
+                <span class="font-mono {secrets.IMAGE_API_KEY ? 'text-live' : 'text-text-muted'}">{secrets.IMAGE_API_KEY ? 'Key saved' : 'Unset'}</span>
+              </div>
+              <input type="password" bind:value={mediaKey} placeholder={secrets.IMAGE_API_KEY ? '••••••••••••••••' : 'HF token or image API key'} class="w-full h-9 px-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text outline-none focus:border-text-muted" />
+            </div>
+          </div>
         </div>
 
         <div class="flex justify-end">
