@@ -55,6 +55,8 @@
 
   let inputText = $state('');
   let attachedImages = $state<string[]>([]);
+  let externalUrlOpen = $state(false);
+  let externalUrlInput = $state('');
   let viewMenuOpen = $state(false);
   let splitGalleryIdx = $state(-1); // -1 = character default avatar
   let splitPickerOpen = $state(false);
@@ -118,7 +120,7 @@
   function handleFiles(files: FileList | null) {
     if (!files) return;
     for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
+      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) continue;
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
@@ -127,6 +129,14 @@
       };
       reader.readAsDataURL(file);
     }
+  }
+
+  function addExternalUrl() {
+    const u = externalUrlInput.trim();
+    if (!/^https?:\/\//i.test(u)) return;
+    attachedImages = [...attachedImages, u];
+    externalUrlInput = '';
+    externalUrlOpen = false;
   }
 
   function cycleSplit(delta: number) {
@@ -144,7 +154,7 @@
 <input
   bind:this={fileInput}
   type="file"
-  accept="image/*"
+  accept="image/*,video/mp4,video/webm"
   multiple
   class="hidden"
   onchange={(e) => handleFiles(e.currentTarget.files)}
@@ -438,7 +448,11 @@
             <div class="flex flex-wrap gap-2">
               {#each attachedImages as img, i}
                 <div class="relative">
-                  <img src={img} alt="Attached" class="w-14 h-14 rounded-lg object-cover border border-hairline" />
+                  {#if /\.(mp4|webm)(\?|$)/i.test(img) || img.startsWith('data:video/')}
+                    <div class="w-14 h-14 rounded-lg bg-bg border border-hairline flex items-center justify-center text-[10px] font-mono text-text-sec">VIDEO</div>
+                  {:else}
+                    <img src={img} alt="Attached" class="w-14 h-14 rounded-lg object-cover border border-hairline" />
+                  {/if}
                   <button
                     type="button"
                     onclick={() => (attachedImages = attachedImages.filter((_, idx) => idx !== i))}
@@ -448,6 +462,19 @@
                   </button>
                 </div>
               {/each}
+            </div>
+          {/if}
+
+          {#if externalUrlOpen}
+            <div class="flex items-center gap-2">
+              <input
+                type="url"
+                bind:value={externalUrlInput}
+                onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addExternalUrl())}
+                placeholder="Paste external image or video URL (https://...)"
+                class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text placeholder:text-text-muted outline-none focus:border-text-muted"
+              />
+              <button type="button" onclick={addExternalUrl} class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg">Add</button>
             </div>
           {/if}
 
@@ -467,7 +494,14 @@
                 class="inline-flex items-center gap-1.5 text-xs text-text-sec hover:text-text transition-colors"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
-                Attach image
+                Attach media
+              </button>
+              <button
+                type="button"
+                onclick={() => (externalUrlOpen = !externalUrlOpen)}
+                class="inline-flex items-center gap-1 text-xs {externalUrlOpen ? 'text-text' : 'text-text-sec hover:text-text'} transition-colors"
+              >
+                + Media URL
               </button>
             </div>
 

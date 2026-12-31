@@ -13,6 +13,8 @@
     onSaveSpell,
     onSavePreset,
     onSetAvatar,
+    onSaveCharacter,
+    onAddCharacterMedia,
   }: {
     character: CharacterSummary | null;
     gallery: MediaAsset[];
@@ -23,11 +25,25 @@
     onSaveSpell: (spell: string) => void;
     onSavePreset: (patch: Record<string, unknown>) => void;
     onSetAvatar: (filePath: string) => void;
+    onSaveCharacter: (patch: Record<string, string>) => void;
+    onAddCharacterMedia: (payload: { url?: string; dataUrl?: string }) => void;
   } = $props();
 
-  let activeTab = $state<'stage' | 'ai' | 'lore'>('stage');
+  let activeTab = $state<'stage' | 'card' | 'ai' | 'lore'>('stage');
   let advOpen = $state(false);
   let selectedThumbPath = $state<string | null>(null);
+  let mediaUrlInput = $state('');
+  let mediaFileInput: HTMLInputElement | undefined = $state();
+
+  // Character card editable fields
+  let cName = $state('');
+  let cDesc = $state('');
+  let cPersonality = $state('');
+  let cScenario = $state('');
+  let cFirstMes = $state('');
+  let cMesExample = $state('');
+  let cSystemPrompt = $state('');
+  let cCreatorNotes = $state('');
 
   let spellDraft = $state('');
   let temp = $state(0.85);
@@ -45,6 +61,14 @@
   $effect(() => {
     void character?.id;
     selectedThumbPath = null;
+    cName = character?.name ?? '';
+    cDesc = character?.description ?? '';
+    cPersonality = character?.personality ?? '';
+    cScenario = character?.scenario ?? '';
+    cFirstMes = character?.firstMes ?? '';
+    cMesExample = character?.mesExample ?? '';
+    cSystemPrompt = character?.systemPrompt ?? '';
+    cCreatorNotes = character?.creatorNotes ?? '';
   });
 
   $effect(() => {
@@ -72,6 +96,24 @@
   });
 
   let stageImage = $derived(selectedThumbPath || character?.avatarPath || null);
+  const isVideo = (p: string | null) => Boolean(p && (/\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/')));
+
+  function handleStageFile(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') onAddCharacterMedia({ dataUrl: reader.result });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function addStageUrl() {
+    const u = mediaUrlInput.trim();
+    if (!/^https?:\/\//i.test(u)) return;
+    onAddCharacterMedia({ url: u });
+    mediaUrlInput = '';
+  }
 
   function commitPreset(extra: Record<string, unknown> = {}) {
     onSavePreset({
@@ -96,13 +138,21 @@
   }
 </script>
 
+<input
+  bind:this={mediaFileInput}
+  type="file"
+  accept="image/*,video/mp4,video/webm"
+  class="hidden"
+  onchange={(e) => handleStageFile(e.currentTarget.files)}
+/>
+
 <aside class="w-[340px] shrink-0 bg-deep border-l border-hairline flex flex-col min-h-0 select-none">
   <div class="p-4 pb-3 flex items-center gap-1 border-b border-[#292b30]">
-    {#each [['stage', 'Stage'], ['ai', 'AI config'], ['lore', `Lore · ${matchedLore.length}`]] as [id, label]}
+    {#each [['stage', 'Stage'], ['card', 'Card'], ['ai', 'AI'], ['lore', `Lore · ${matchedLore.length}`]] as [id, label]}
       <button
         type="button"
-        onclick={() => (activeTab = id as 'stage' | 'ai' | 'lore')}
-        class="px-3 py-1.5 rounded-md text-xs transition-colors {activeTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted hover:text-text'}"
+        onclick={() => (activeTab = id as 'stage' | 'card' | 'ai' | 'lore')}
+        class="px-2.5 py-1.5 rounded-md text-xs transition-colors {activeTab === id ? 'bg-raised border border-hairline text-text font-medium' : 'text-text-muted hover:text-text'}"
       >
         {label}
       </button>
@@ -114,31 +164,53 @@
       {#if character}
         <div class="rounded-xl border border-hairline bg-card overflow-hidden relative aspect-[3/4] flex flex-col justify-end">
           {#if stageImage}
-            <img src={assetUrl(stageImage)} alt={character.name} class="absolute inset-0 w-full h-full object-cover object-top" />
-            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-deep/95 to-transparent"></div>
+            {#if isVideo(stageImage)}
+              <!-- svelte-ignore a11y_media_has_caption -->
+              <video src={assetUrl(stageImage)} controls playsinline class="absolute inset-0 w-full h-full object-cover bg-black"></video>
+            {:else}
+              <img src={assetUrl(stageImage)} alt={character.name} class="absolute inset-0 w-full h-full object-cover object-[50%_18%]" />
+            {/if}
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-deep/95 to-transparent"></div>
           {/if}
-          <div class="relative z-10 p-4">
+          <div class="relative z-10 p-4 pointer-events-none">
             <div class="text-[15px] font-medium text-text">{character.name}</div>
             <div class="text-xs font-mono text-text-sec">{gallery.length} gallery assets</div>
           </div>
         </div>
 
+        <!-- Add external URL or upload local media to Stage / Gallery -->
+        <div class="flex items-center gap-1.5">
+          <input
+            type="url"
+            bind:value={mediaUrlInput}
+            onkeydown={(e) => e.key === 'Enter' && addStageUrl()}
+            placeholder="Paste image/video URL..."
+            class="flex-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text placeholder:text-text-muted outline-none focus:border-text-muted"
+          />
+          <button type="button" onclick={addStageUrl} class="h-8 px-2.5 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-card">Add</button>
+          <button type="button" onclick={() => mediaFileInput?.click()} class="h-8 px-2.5 rounded-lg bg-card border border-hairline text-xs text-text-sec hover:text-text" title="Upload local image/video">↑</button>
+        </div>
+
         {#if gallery.length > 0}
           <div class="grid grid-cols-4 gap-2">
-            {#each gallery.slice(0, 8) as item (item.id)}
+            {#each gallery as item (item.id)}
               <button
                 type="button"
                 onclick={() => (selectedThumbPath = item.filePath)}
-                class="aspect-square rounded-lg overflow-hidden border {selectedThumbPath === item.filePath ? 'border-accent' : 'border-hairline'} bg-card"
+                class="aspect-square rounded-lg overflow-hidden border {selectedThumbPath === item.filePath ? 'border-accent' : 'border-hairline'} bg-card relative"
               >
-                <img src={assetUrl(item.filePath)} alt="" loading="lazy" class="w-full h-full object-cover" />
+                {#if item.kind === 'video' || isVideo(item.filePath)}
+                  <div class="w-full h-full flex items-center justify-center text-[10px] font-mono text-text-sec bg-bg">MP4</div>
+                {:else}
+                  <img src={assetUrl(item.filePath)} alt="" loading="lazy" class="w-full h-full object-cover object-[50%_18%]" />
+                {/if}
               </button>
             {/each}
           </div>
         {/if}
 
         <div class="space-y-2">
-          {#if selectedThumbPath && selectedThumbPath !== character.avatarPath}
+          {#if selectedThumbPath && !isVideo(selectedThumbPath) && selectedThumbPath !== character.avatarPath}
             <button
               type="button"
               onclick={() => selectedThumbPath && onSetAvatar(selectedThumbPath)}
@@ -154,6 +226,62 @@
           >
             Export PNG card
           </a>
+        </div>
+      {:else}
+        <p class="text-xs text-text-muted">No character selected.</p>
+      {/if}
+    {:else if activeTab === 'card'}
+      {#if character}
+        <div class="space-y-3 text-xs">
+          <div class="space-y-1">
+            <span class="text-text-sec">Name</span>
+            <input bind:value={cName} class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none focus:border-text-muted" />
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Description</span>
+            <textarea bind:value={cDesc} rows="6" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Personality</span>
+            <textarea bind:value={cPersonality} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Scenario</span>
+            <textarea bind:value={cScenario} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">First message</span>
+            <textarea bind:value={cFirstMes} rows="4" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Example dialogue</span>
+            <textarea bind:value={cMesExample} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Character system prompt</span>
+            <textarea bind:value={cSystemPrompt} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <div class="space-y-1">
+            <span class="text-text-sec">Creator notes</span>
+            <textarea bind:value={cCreatorNotes} rows="2" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text-sec leading-relaxed outline-none focus:border-text-muted"></textarea>
+          </div>
+          <button
+            type="button"
+            onclick={() =>
+              onSaveCharacter({
+                name: cName,
+                description: cDesc,
+                personality: cPersonality,
+                scenario: cScenario,
+                firstMes: cFirstMes,
+                mesExample: cMesExample,
+                systemPrompt: cSystemPrompt,
+                creatorNotes: cCreatorNotes,
+              })}
+            class="w-full h-9 rounded-lg bg-accent text-white font-medium hover:brightness-110"
+          >
+            Save character card
+          </button>
         </div>
       {:else}
         <p class="text-xs text-text-muted">No character selected.</p>

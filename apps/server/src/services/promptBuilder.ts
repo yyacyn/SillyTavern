@@ -237,7 +237,8 @@ export async function buildChatPrompt(opts: {
     }
 
     const imageDataUrls = mediaPaths
-      .map((p) => (p.startsWith('data:') ? p : toDataUrlIfExists(p)))
+      .filter((p) => !/\.(mp4|webm)(\?|$)/i.test(p) && !p.startsWith('data:video/'))
+      .map((p) => (p.startsWith('data:') || /^https?:\/\//i.test(p) ? p : toDataUrlIfExists(p)))
       .filter((u): u is string => Boolean(u));
 
     const role = row.role === 'user' ? 'user' : row.role === 'system' ? 'system' : 'assistant';

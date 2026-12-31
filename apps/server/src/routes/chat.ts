@@ -147,17 +147,23 @@ chatRoutes.post('/chats/:id/messages', async (c) => {
   });
   const nextOrder = (lastMsg?.sortOrder ?? -1) + 1;
 
-  // Save any base64 vision attachments to data/assets/attachments/
+  // Save base64 attachments to disk or keep external http(s) media URLs
   const mediaPaths: string[] = [];
   if (Array.isArray(body?.images)) {
     const dir = path.join(ASSETS_DIR, 'attachments');
     fs.mkdirSync(dir, { recursive: true });
-    for (const dataUrl of body.images as string[]) {
-      const m = /^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i.exec(String(dataUrl));
+    for (const rawItem of body.images as string[]) {
+      const item = String(rawItem ?? '').trim();
+      if (!item) continue;
+      if (/^https?:\/\//i.test(item)) {
+        mediaPaths.push(item);
+        continue;
+      }
+      const m = /^data:(image|video)\/(png|jpeg|jpg|webp|gif|mp4|webm);base64,(.+)$/i.exec(item);
       if (!m) continue;
-      const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+      const ext = m[2].toLowerCase() === 'jpeg' ? 'jpg' : m[2].toLowerCase();
       const fname = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      fs.writeFileSync(path.join(dir, fname), Buffer.from(m[2], 'base64'));
+      fs.writeFileSync(path.join(dir, fname), Buffer.from(m[3], 'base64'));
       mediaPaths.push(`attachments/${fname}`);
     }
   }

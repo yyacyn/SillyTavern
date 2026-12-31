@@ -104,7 +104,9 @@ app.patch('/api/characters/:id', async (c) => {
       ...(typeof body?.personality === 'string' ? { personality: body.personality } : {}),
       ...(typeof body?.scenario === 'string' ? { scenario: body.scenario } : {}),
       ...(typeof body?.firstMes === 'string' ? { firstMes: body.firstMes } : {}),
+      ...(typeof body?.mesExample === 'string' ? { mesExample: body.mesExample } : {}),
       ...(typeof body?.systemPrompt === 'string' ? { systemPrompt: body.systemPrompt } : {}),
+      ...(typeof body?.creatorNotes === 'string' ? { creatorNotes: body.creatorNotes } : {}),
     },
   });
   return c.json(updated);

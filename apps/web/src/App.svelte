@@ -354,6 +354,22 @@
               await bootstrap();
             }}
             onSetAvatar={handleSetAvatar}
+            onSaveCharacter={async (patch) => {
+              if (!activeCharacter) return;
+              await api.updateCharacter(activeCharacter.id, patch);
+              const [full, chars] = await Promise.all([api.character(activeCharacter.id), api.characters()]);
+              activeCharacter = full;
+              characters = chars;
+              showToast('Saved character card');
+            }}
+            onAddCharacterMedia={async (payload) => {
+              if (!activeCharacter) return;
+              await api.addCharacterMedia(activeCharacter.id, payload);
+              const full = await api.character(activeCharacter.id);
+              activeCharacter = full;
+              activeGallery = full.mediaAssets ?? [];
+              showToast('Added media to character stage');
+            }}
           />
         </div>
       {/if}

@@ -40,6 +40,8 @@
     }
   });
 
+  const isVideoPath = (p: string) => /\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/');
+
   function startEdit() {
     draft = activeSwipe?.content ?? '';
     editing = true;
@@ -104,7 +106,12 @@
         {#if mediaPaths.length > 0}
           <div class="flex flex-wrap gap-2 mb-2.5">
             {#each mediaPaths as mp}
-              <img src={assetUrl(mp)} alt="Attachment" class="max-h-48 rounded-lg border border-hairline object-cover" />
+              {#if isVideoPath(mp)}
+                <!-- svelte-ignore a11y_media_has_caption -->
+                <video src={assetUrl(mp)} controls playsinline class="max-h-60 rounded-lg border border-hairline bg-black"></video>
+              {:else}
+                <img src={assetUrl(mp)} alt="Attachment" class="max-h-56 rounded-lg border border-hairline object-cover" />
+              {/if}
             {/each}
           </div>
         {/if}
@@ -187,7 +194,12 @@
         {#if mediaPaths.length > 0}
           <div class="flex flex-wrap gap-2">
             {#each mediaPaths as mp}
-              <img src={assetUrl(mp)} alt="Scene" class="max-h-72 rounded-xl border border-hairline object-cover" />
+              {#if isVideoPath(mp)}
+                <!-- svelte-ignore a11y_media_has_caption -->
+                <video src={assetUrl(mp)} controls playsinline class="max-h-72 rounded-xl border border-hairline bg-black"></video>
+              {:else}
+                <img src={assetUrl(mp)} alt="Scene" class="max-h-72 rounded-xl border border-hairline object-cover" />
+              {/if}
             {/each}
           </div>
         {/if}

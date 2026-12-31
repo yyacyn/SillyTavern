@@ -29,6 +29,11 @@ export const api = {
   health: () => req<{ ok: boolean; counts: Record<string, number> }>('/api/health'),
   characters: (q = '') => req<CharacterSummary[]>(`/api/characters${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   character: (id: string) => req<CharacterSummary>(`/api/characters/${id}`),
+  updateCharacter: (id: string, payload: Record<string, unknown>) =>
+    req<CharacterSummary>(`/api/characters/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  addCharacterMedia: (id: string, payload: { url?: string; dataUrl?: string }) =>
+    req<any>(`/api/characters/${id}/media`, { method: 'POST', body: JSON.stringify(payload) }),
+  deleteMedia: (id: string) => req<{ ok: boolean }>(`/api/media/${id}`, { method: 'DELETE' }),
   setCharacterAvatar: (id: string, filePath: string) =>
     req<CharacterSummary>(`/api/characters/${id}/set-avatar`, {
       method: 'POST',

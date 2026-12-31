@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Hono } from 'hono';
-import { prisma } from '../db/client';
+import { ASSETS_DIR, prisma } from '../db/client';
 import { listSecretStatuses, setSecret } from '../services/secrets';
 
 export const profileRoutes = new Hono();
@@ -143,4 +145,51 @@ profileRoutes.post('/characters/:id/set-avatar', async (c) => {
     data: { avatarPath: newPath, chatAvatarPath: null },
   });
   return c.json(updated);
+});
+
+// Add external URL or uploaded media file to a character's gallery/stage
+profileRoutes.post('/characters/:id/media', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const char = await prisma.character.findUnique({ where: { id } });
+  if (!char) return c.json({ error: 'Character not found' }, 404);
+
+  const rawUrl = String(body?.url ?? '').trim();
+  const rawData = String(body?.dataUrl ?? '').trim();
+  let filePath = '';
+  let mimeType = 'image/png';
+  let kind = 'gallery';
+
+  if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+    filePath = rawUrl;
+    const isVid = /\.(mp4|webm)(\?|$)/i.test(rawUrl);
+    mimeType = isVid ? (rawUrl.toLowerCase().includes('.webm') ? 'video/webm' : 'video/mp4') : 'image/png';
+    kind = isVid ? 'video' : 'gallery';
+  } else if (rawData) {
+    const m = /^data:(image|video)\/(png|jpeg|jpg|webp|gif|mp4|webm);base64,(.+)$/i.exec(rawData);
+    if (!m) return c.json({ error: 'Unsupported media format' }, 400);
+    const ext = m[2].toLowerCase() === 'jpeg' ? 'jpg' : m[2].toLowerCase();
+    mimeType = `${m[1].toLowerCase()}/${m[2].toLowerCase()}`;
+    kind = m[1].toLowerCase() === 'video' ? 'video' : 'gallery';
+    const slug = char.name.replace(/[^a-zA-Z0-9._-]+/g, '_') || char.id;
+    const dir = path.join(ASSETS_DIR, 'galleries', slug);
+    fs.mkdirSync(dir, { recursive: true });
+    const fname = `media_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`;
+    fs.writeFileSync(path.join(dir, fname), Buffer.from(m[3], 'base64'));
+    filePath = `galleries/${slug}/${fname}`;
+  } else {
+    return c.json({ error: 'Provide an http(s) url or uploaded file' }, 400);
+  }
+
+  const asset = await prisma.mediaAsset.upsert({
+    where: { filePath },
+    create: { characterId: char.id, filePath, mimeType, kind },
+    update: { characterId: char.id, mimeType, kind },
+  });
+  return c.json(asset, 201);
+});
+
+profileRoutes.delete('/media/:id', async (c) => {
+  await prisma.mediaAsset.delete({ where: { id: c.req.param('id') } });
+  return c.json({ ok: true });
 });
