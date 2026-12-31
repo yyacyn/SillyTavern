@@ -67,6 +67,7 @@
       const res = await api.draftScenePrompt(chatId, initialHint, nextMode, hasRefs);
       prompt = res.prompt;
       draftIsFallback = Boolean(res.fallback);
+      if (res.error) errorMsg = res.error;
     } catch (e: any) {
       errorMsg = e?.message ?? 'Failed to draft prompt';
     } finally {

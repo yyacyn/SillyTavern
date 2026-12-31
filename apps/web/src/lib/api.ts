@@ -169,7 +169,7 @@ export const api = {
       error?: string;
     }>(`/api/media/inspect${endpointUrl ? `?endpointUrl=${encodeURIComponent(endpointUrl)}` : ''}`),
   draftScenePrompt: (chatId: string, hint = '', mode = 'scenario', useAvatarEdit = true) =>
-    req<{ prompt: string; fallback?: boolean }>('/api/media/draft-prompt', {
+    req<{ prompt: string; fallback?: boolean; error?: string }>('/api/media/draft-prompt', {
       method: 'POST',
       body: JSON.stringify({ chatId, hint, mode, useAvatarEdit }),
     }),

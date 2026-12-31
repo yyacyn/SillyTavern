@@ -253,7 +253,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
 
   const profile = await prisma.modelProfile.findFirst({ where: { isActive: true } });
   if (!profile?.baseUrl) {
-    return c.json({ prompt: fallbackPrompt, fallback: true });
+    return c.json({ prompt: fallbackPrompt, fallback: true, error: 'No active model endpoint configured.' });
   }
 
   const rawTemplate = ST_PROMPT_TEMPLATES[mode] ?? ST_PROMPT_TEMPLATES.scenario;
@@ -275,7 +275,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
 
   try {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 45000);
+    const timer = setTimeout(() => ac.abort(), 90000);
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -287,7 +287,7 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
         model: profile.modelId || '',
         stream: false,
         temperature: 0.5,
-        max_tokens: 1200,
+        max_tokens: 4096,
         messages: [
           {
             role: 'system',
@@ -296,15 +296,23 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
               recentText ? `Recent chat context:\n${recentText}` : '',
             ].filter(Boolean).join('\n\n'),
           },
-          { role: 'user', content: instruction },
+          { role: 'user', content: `${instruction}\n\nDo not output thinking steps. Output ONLY the final image prompt.` },
         ],
       }),
       signal: ac.signal,
     });
     clearTimeout(timer);
-    if (!res.ok) return c.json({ prompt: fallbackPrompt, fallback: true });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      return c.json({
+        prompt: fallbackPrompt,
+        fallback: true,
+        error: `HTTP ${res.status}: ${errTxt.slice(0, 180) || res.statusText}`,
+      });
+    }
     const data = (await res.json()) as any;
-    const rawContent = data?.choices?.[0]?.message?.content;
+    const choice = data?.choices?.[0];
+    const rawContent = choice?.message?.content;
     const rawStr = Array.isArray(rawContent)
       ? rawContent.map((p: any) => (typeof p === 'string' ? p : String(p?.text ?? ''))).join('')
       : String(rawContent ?? '');
@@ -313,8 +321,23 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
       .replace(/<think>[\s\S]*$/gi, '')
       .replace(/^["'`]+|["'`]+$/g, '')
       .trim();
-    return c.json({ prompt: cleaned || fallbackPrompt, fallback: !cleaned });
-  } catch {
-    return c.json({ prompt: fallbackPrompt, fallback: true });
+    if (!cleaned) {
+      const finish = choice?.finish_reason ?? 'unknown';
+      const ateReasoning = Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning || /<think>/i.test(rawStr));
+      return c.json({
+        prompt: fallbackPrompt,
+        fallback: true,
+        error: ateReasoning
+          ? `Model spent all tokens on reasoning (finish_reason: ${finish}).`
+          : `Model returned empty prompt (finish_reason: ${finish}).`,
+      });
+    }
+    return c.json({ prompt: cleaned, fallback: false });
+  } catch (err: any) {
+    return c.json({
+      prompt: fallbackPrompt,
+      fallback: true,
+      error: err?.name === 'AbortError' ? 'Prompt draft timed out (90s).' : (err?.message ?? 'Prompt draft failed.'),
+    });
   }
 });
