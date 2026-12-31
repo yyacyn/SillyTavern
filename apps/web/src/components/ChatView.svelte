@@ -370,7 +370,7 @@
               <span class="text-sm font-sans font-medium text-text">{streamingSpeaker || activeCharacter?.name}</span>
               {#if streamingModel}<span>{streamingModel}</span>{/if}
             </div>
-            <div class="text-[15.5px] leading-[1.65] text-text max-h-40 overflow-y-auto">
+            <div class="text-[13.5px] sm:text-[15.5px] leading-[1.55] sm:leading-[1.65] text-text max-h-40 overflow-y-auto">
               {@html renderProse(streamingText || '...')}
             </div>
           {:else if lastAssistantMsg}
@@ -388,7 +388,7 @@
                 <button type="button" onclick={() => onRegenerateMessage(lastAssistantMsg.id)} class="hover:text-text">›</button>
               </div>
             </div>
-            <div class="text-[15.5px] leading-[1.65] text-text max-h-40 overflow-y-auto">
+            <div class="text-[13.5px] sm:text-[15.5px] leading-[1.55] sm:leading-[1.65] text-text max-h-40 overflow-y-auto">
               {@html renderProse(sw?.content ?? '')}
             </div>
           {/if}
@@ -453,7 +453,7 @@
                     {streamingReasoning}
                   </div>
                 {/if}
-                <div class="text-[15px] leading-[1.64] text-text">
+                <div class="text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64] text-text">
                   {@html renderProse(streamingText || '…')}
                 </div>
               </div>

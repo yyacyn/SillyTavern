@@ -85,7 +85,7 @@
         </div>
       </div>
     {:else}
-      <div class="text-[16px] leading-[1.75] {message.role === 'user' ? 'text-text-sec' : 'text-text'}">
+      <div class="text-[14px] sm:text-[16px] leading-[1.65] sm:leading-[1.75] {message.role === 'user' ? 'text-text-sec' : 'text-text'}">
         {@html renderProse(activeSwipe?.content ?? '')}
       </div>
     {/if}
@@ -102,7 +102,7 @@
         </div>
       </div>
     {:else}
-      <div class="max-w-[88%] sm:max-w-[520px] bg-raised border border-[#292b30] rounded-xl px-3.5 sm:px-4 {viewMode === 'compact' ? 'py-2 text-[13.5px]' : 'py-2.5 sm:py-3 text-[14.5px]'} text-text leading-[1.58]">
+      <div class="max-w-[88%] sm:max-w-[520px] bg-raised border border-[#292b30] rounded-xl px-3.5 sm:px-4 {viewMode === 'compact' ? 'py-2 text-[12.5px] sm:text-[13.5px]' : 'py-2.5 sm:py-3 text-[13px] sm:text-[14.5px]'} text-text leading-[1.55] sm:leading-[1.58]">
         {#if mediaPaths.length > 0}
           <div class="flex flex-wrap gap-2 mb-2.5">
             {#each mediaPaths as mp}
@@ -146,7 +146,7 @@
       <!-- Header: Speaker · Time · Model Provenance Stamp + Edit/Delete -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-          <span class="text-sm font-medium text-text">{message.speakerName || 'Assistant'}</span>
+          <span class="text-[13px] sm:text-sm font-medium text-text">{message.speakerName || 'Assistant'}</span>
           <span class="text-xs font-mono text-text-muted">{formatTime(activeSwipe?.createdAt || message.createdAt)}</span>
           {#if activeSwipe?.modelName}
             <span class="text-xs font-mono text-text-muted truncate">{activeSwipe.modelName}</span>
@@ -203,7 +203,7 @@
             {/each}
           </div>
         {/if}
-        <div class="{viewMode === 'compact' ? 'text-[13.5px] leading-[1.52]' : 'text-[15px] leading-[1.64]'} text-text">
+        <div class="{viewMode === 'compact' ? 'text-[12.5px] sm:text-[13.5px] leading-[1.48] sm:leading-[1.52]' : 'text-[13.5px] sm:text-[15px] leading-[1.58] sm:leading-[1.64]'} text-text">
           {@html renderProse(activeSwipe?.content ?? '')}
         </div>
       {/if}
