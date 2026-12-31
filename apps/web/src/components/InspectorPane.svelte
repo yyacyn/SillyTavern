@@ -1,10 +1,11 @@
 <script lang="ts">
   import { DEFAULT_PROMPT_BLOCKS, type PromptBlock } from '@silliertavern/shared';
   import { assetUrl, renderProse } from '../lib/markdown';
-  import type { CharacterSummary, LorebookSummary, MatchedLore, MediaAsset, ModelProfile, Preset } from '../lib/types';
+  import type { CharacterSummary, ChatDetail, LorebookSummary, MatchedLore, MediaAsset, ModelProfile, Preset } from '../lib/types';
 
   let {
     character = null,
+    chat = null,
     gallery = [],
     activeProfile = null,
     activePreset = null,
@@ -21,9 +22,12 @@
     onAutolinkLorebooks,
     onToggleLorebookGlobal,
     onOpenStudio,
+    onSummarizeChat,
+    onSaveChatSummary,
     onClose,
   }: {
     character: CharacterSummary | null;
+    chat?: ChatDetail | null;
     gallery: MediaAsset[];
     activeProfile: ModelProfile | null;
     activePreset: Preset | null;
@@ -40,6 +44,8 @@
     onAutolinkLorebooks: () => void;
     onToggleLorebookGlobal: (lorebookId: string, isGlobal: boolean) => void;
     onOpenStudio?: (mode: 'scene' | 'sheet') => void;
+    onSummarizeChat?: () => Promise<string | void>;
+    onSaveChatSummary?: (summary: string) => void;
     onClose?: () => void;
   } = $props();
 
@@ -170,18 +176,34 @@
   });
 
   let stageImage = $derived(selectedThumbPath || character?.avatarPath || null);
-  let stageSummary = $derived.by(() => {
-    const raw = character?.description || character?.scenario || character?.personality || '';
-    if (!raw.trim()) return '';
-    return raw
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/[#>*_`~]+/g, ' ')
-      .replace(/\{\{char\}\}/gi, character?.name || 'Character')
-      .replace(/\{\{user\}\}/gi, 'you')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 320);
+  let chatSummaryDraft = $state('');
+  let summarizing = $state(false);
+  let summaryError = $state('');
+
+  $effect(() => {
+    void chat?.id;
+    summaryError = '';
+    try {
+      const meta = JSON.parse(chat?.groupSettingsJson || '{}');
+      chatSummaryDraft = typeof meta?.summary === 'string' ? meta.summary : '';
+    } catch {
+      chatSummaryDraft = '';
+    }
   });
+
+  async function runSummarize() {
+    if (!onSummarizeChat || summarizing) return;
+    summarizing = true;
+    summaryError = '';
+    try {
+      const next = await onSummarizeChat();
+      if (typeof next === 'string') chatSummaryDraft = next;
+    } catch (e: any) {
+      summaryError = e?.message ?? 'Failed to summarize chat';
+    } finally {
+      summarizing = false;
+    }
+  }
   const isVideo = (p: string | null) => Boolean(p && (/\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/')));
 
   function handleStageFile(files: FileList | null) {
@@ -276,13 +298,29 @@
           </div>
         </div>
 
-        {#if stageSummary}
-          <div class="bg-card border border-[#292b30] rounded-xl p-3 space-y-1.5 select-text">
-            <div class="flex items-center justify-between text-[11.5px]">
-              <span class="font-medium text-text-sec">Summary</span>
-              <button type="button" onclick={() => (activeTab = 'card')} class="text-accent hover:underline">Full card</button>
+        {#if chat}
+          <div class="bg-card border border-[#292b30] rounded-xl p-3 space-y-2 select-text">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-medium text-text-sec">Chat summary</span>
+              <button
+                type="button"
+                disabled={summarizing}
+                onclick={runSummarize}
+                class="h-6 px-2.5 rounded-md bg-raised border border-hairline text-[11px] text-text hover:bg-bg disabled:opacity-50"
+              >
+                {summarizing ? 'Summarizing…' : 'Summarize'}
+              </button>
             </div>
-            <p class="text-xs text-text-muted leading-relaxed line-clamp-4">{stageSummary}</p>
+            <textarea
+              bind:value={chatSummaryDraft}
+              onblur={() => onSaveChatSummary?.(chatSummaryDraft)}
+              rows="4"
+              placeholder="Click Summarize to generate a memory summary of the whole chat (auto-injected into prompt)…"
+              class="w-full p-2 bg-bg border border-hairline rounded-lg text-xs text-text-sec leading-relaxed outline-none focus:border-text-muted"
+            ></textarea>
+            {#if summaryError}
+              <p class="text-[11px] font-mono text-danger break-words">{summaryError}</p>
+            {/if}
           </div>
         {/if}
 

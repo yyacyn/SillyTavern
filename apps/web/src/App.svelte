@@ -479,6 +479,7 @@
         <div class="fixed inset-y-0 top-[calc(3.5rem+env(safe-area-inset-top))] right-0 z-40 flex {overlayInspector ? '' : 'lg:static lg:z-auto'}">
           <InspectorPane
             character={activeCharacter}
+            chat={activeChat}
             gallery={activeGallery}
             {activeProfile}
             {activePreset}
@@ -542,6 +543,18 @@
             onOpenStudio={(mode) => {
               studioInitialMode = mode;
               activeSection = 'studio';
+            }}
+            onSummarizeChat={async () => {
+              if (!activeChat) return;
+              const res = await api.summarizeChat(activeChat.id);
+              activeChat = await api.chat(activeChat.id);
+              showToast('Updated chat summary');
+              return res.summary;
+            }}
+            onSaveChatSummary={async (summary) => {
+              if (!activeChat) return;
+              await api.updateChat(activeChat.id, { summary });
+              activeChat = await api.chat(activeChat.id);
             }}
             onClose={() => (inspectorOpen = false)}
           />

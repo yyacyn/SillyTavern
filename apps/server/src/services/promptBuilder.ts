@@ -186,6 +186,16 @@ export async function buildChatPrompt(opts: {
   const systemPartsAfterHistory: string[] = [];
   let seenHistory = false;
 
+  // Inject saved chat summary (SillyTavern-style memory) if present
+  let chatSummary = '';
+  try {
+    const meta = JSON.parse(chat.groupSettingsJson || '{}');
+    if (typeof meta?.summary === 'string') chatSummary = meta.summary.trim();
+  } catch {}
+  if (chatSummary) {
+    systemPartsBeforeHistory.push(`[Summary: ${applyMacros(chatSummary, charName, userName)}]`);
+  }
+
   for (const block of enabledBlocks) {
     if (block.id === 'history') {
       seenHistory = true;

@@ -176,16 +176,126 @@ chatRoutes.patch('/chats/:id', async (c) => {
     }
   }
 
+  let mergedGroupSettingsJson: string | undefined;
+  if (body?.groupSettings || typeof body?.summary === 'string') {
+    let currentMeta: Record<string, unknown> = {};
+    try {
+      const row = await prisma.chat.findUnique({ where: { id }, select: { groupSettingsJson: true } });
+      currentMeta = JSON.parse(row?.groupSettingsJson || '{}');
+    } catch {}
+    if (body?.groupSettings && typeof body.groupSettings === 'object') {
+      currentMeta = { ...currentMeta, ...body.groupSettings };
+    }
+    if (typeof body?.summary === 'string') {
+      currentMeta.summary = body.summary.trim();
+    }
+    mergedGroupSettingsJson = JSON.stringify(currentMeta);
+  }
+
   const updated = await prisma.chat.update({
     where: { id },
     data: {
       ...(typeof body?.title === 'string' ? { title: body.title.trim() } : {}),
-      ...(body?.groupSettings ? { groupSettingsJson: JSON.stringify(body.groupSettings) } : {}),
+      ...(mergedGroupSettingsJson !== undefined ? { groupSettingsJson: mergedGroupSettingsJson } : {}),
       ...(body?.personaId !== undefined ? { personaId: body.personaId || null } : {}),
     },
     include: { members: { include: { character: true }, orderBy: { sortOrder: 'asc' } } },
   });
   return c.json(updated);
+});
+
+chatRoutes.post('/chats/:id/summarize', async (c) => {
+  const id = c.req.param('id');
+  const chat = await prisma.chat.findUnique({
+    where: { id },
+    include: {
+      members: { include: { character: true }, orderBy: { sortOrder: 'asc' } },
+      messages: {
+        orderBy: { sortOrder: 'asc' },
+        include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
+      },
+    },
+  });
+  if (!chat) return c.json({ error: 'Chat not found' }, 404);
+  if (chat.messages.length === 0) return c.json({ error: 'Chat has no messages to summarize' }, 400);
+
+  const profile = await prisma.modelProfile.findFirst({ where: { isActive: true } });
+  if (!profile?.baseUrl) {
+    return c.json({ error: 'No active model endpoint configured.' }, 400);
+  }
+
+  let meta: Record<string, any> = {};
+  try {
+    meta = JSON.parse(chat.groupSettingsJson || '{}');
+  } catch {}
+  const existingSummary = typeof meta.summary === 'string' ? meta.summary.trim() : '';
+
+  const transcript = chat.messages
+    .map((m) => {
+      const content = (m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .trim();
+      if (!content) return '';
+      return `${m.speakerName || (m.role === 'user' ? 'User' : 'Assistant')}: ${content}`;
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  // Keep transcript within a safe prompt size (~28k chars from newest end if huge)
+  const trimmedTranscript = transcript.length > 28000 ? transcript.slice(-28000) : transcript;
+  const promptText =
+    'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 600 words or less. Your response should include nothing but the summary.';
+
+  const apiKey = profile.secretKeyName
+    ? getSecret(profile.secretKeyName)
+    : (profile.providerType === 'colab' ? getSecret('GATEWAY_API_KEY') : '');
+  const base = profile.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+  const url = `${base}/chat/completions`;
+
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 90000);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: profile.modelId || '',
+        stream: false,
+        temperature: 0.4,
+        max_tokens: 900,
+        messages: [
+          { role: 'system', content: promptText },
+          {
+            role: 'user',
+            content: `${existingSummary ? `Existing summary:\n${existingSummary}\n\n` : ''}Story transcript:\n${trimmedTranscript}`,
+          },
+        ],
+      }),
+      signal: ac.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      return c.json({ error: `HTTP ${res.status}: ${errTxt.slice(0, 200) || res.statusText}` }, 502);
+    }
+    const data = (await res.json()) as any;
+    const raw = String(data?.choices?.[0]?.message?.content ?? '');
+    const summary = splitThinkTags(raw).content.trim();
+    if (!summary) return c.json({ error: 'Model returned an empty summary.' }, 502);
+
+    meta.summary = summary;
+    await prisma.chat.update({
+      where: { id },
+      data: { groupSettingsJson: JSON.stringify(meta) },
+    });
+    return c.json({ ok: true, summary });
+  } catch (err: any) {
+    return c.json({ error: err?.name === 'AbortError' ? 'Summarize timed out (90s)' : (err?.message ?? 'Summarize failed') }, 502);
+  }
 });
 
 chatRoutes.delete('/chats/:id', async (c) => {
