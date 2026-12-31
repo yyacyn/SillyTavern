@@ -127,9 +127,9 @@
   <div class="group flex items-start gap-4">
     {#if viewMode !== 'compact'}
       {#if avatarPath}
-        <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-8 h-8 rounded-lg object-cover object-[50%_18%] bg-card border border-hairline shrink-0 mt-0.5" />
+        <img src={assetUrl(avatarPath)} alt={message.speakerName} class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover object-[50%_18%] bg-card border border-hairline shrink-0 mt-0.5" />
       {:else}
-        <div class="w-8 h-8 rounded-lg bg-card border border-hairline flex items-center justify-center text-xs font-medium text-text shrink-0 mt-0.5">
+        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-card border border-hairline flex items-center justify-center text-sm font-medium text-text shrink-0 mt-0.5">
           {(message.speakerName || 'A').slice(0, 1).toUpperCase()}
         </div>
       {/if}
