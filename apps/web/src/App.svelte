@@ -115,9 +115,17 @@
 
   async function startNewChat(greetingIdx = 0) {
     if (!activeCharacter) return;
-    const created = await api.createChat({ characterIds: [activeCharacter.id], greetingIdx });
-    activeChat = await api.chat(created.id);
-    activeSection = 'chat';
+    try {
+      const idx = typeof greetingIdx === 'number' ? greetingIdx : 0;
+      const created = await api.createChat({ characterIds: [activeCharacter.id], greetingIdx: idx });
+      activeChat = await api.chat(created.id);
+      recentChats = await api.chats();
+      activeSection = 'chat';
+      if (viewMode !== 'studio' || window.innerWidth < 1024) inspectorOpen = false;
+      showToast(idx > 0 ? `Started new chat with greeting #${idx + 1}` : 'Started new chat');
+    } catch (e: any) {
+      showToast(e?.message ?? 'Failed to start chat');
+    }
   }
 
   async function runGeneration(opts: { regenerateMessageId?: string; speakerId?: string } = {}) {
@@ -333,7 +341,7 @@
         onTriggerGroupSpeaker={(charId) => runGeneration({ speakerId: charId })}
         onToggleMuteMember={handleToggleMute}
         onSetCharacterAvatar={handleSetAvatar}
-        onNewChat={startNewChat}
+        onNewChat={() => startNewChat(0)}
       />
 
       {#if inspectorOpen}

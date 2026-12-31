@@ -130,13 +130,16 @@ chatRoutes.post('/chats', async (c) => {
         altGreetings = extra.alternate_greetings.map((g: unknown) => String(g ?? '').trim()).filter(Boolean);
       }
     } catch {}
-    const allGreetings = [primaryChar.firstMes?.trim(), ...altGreetings].filter((g): g is string => Boolean(g));
+    const rawList = [primaryChar.firstMes?.trim() ?? '', ...altGreetings];
+    const requestedIdx = Number(body?.greetingIdx ?? 0);
+    const chosenText =
+      Number.isInteger(requestedIdx) && requestedIdx >= 0 && requestedIdx < rawList.length
+        ? rawList[requestedIdx]
+        : '';
+    const allGreetings = rawList.filter(Boolean);
     if (allGreetings.length > 0) {
-      const requestedIdx = Number(body?.greetingIdx ?? 0);
-      const activeSwipeIdx =
-        Number.isInteger(requestedIdx) && requestedIdx >= 0 && requestedIdx < allGreetings.length
-          ? requestedIdx
-          : 0;
+      const matchedIdx = chosenText ? allGreetings.indexOf(chosenText) : 0;
+      const activeSwipeIdx = matchedIdx >= 0 ? matchedIdx : 0;
       await prisma.message.create({
         data: {
           chatId: chat.id,
