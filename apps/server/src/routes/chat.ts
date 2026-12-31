@@ -204,8 +204,31 @@ chatRoutes.patch('/chats/:id', async (c) => {
   return c.json(updated);
 });
 
-chatRoutes.post('/chats/:id/summarize', async (c) => {
-  const id = c.req.param('id');
+interface SummarySettings {
+  everyN: number;
+  profileId: string;
+  modelId: string;
+}
+
+async function getSummarySettings(): Promise<SummarySettings> {
+  const row = await prisma.appConfig.findUnique({ where: { key: 'summary_settings' } });
+  if (row) {
+    try {
+      const p = JSON.parse(row.valueJson);
+      return {
+        everyN: Number.isFinite(Number(p?.everyN)) ? Math.max(0, Math.floor(Number(p.everyN))) : 10,
+        profileId: typeof p?.profileId === 'string' ? p.profileId : '',
+        modelId: typeof p?.modelId === 'string' ? p.modelId.trim() : '',
+      };
+    } catch {}
+  }
+  return { everyN: 10, profileId: '', modelId: '' };
+}
+
+async function summarizeChatById(
+  id: string,
+  override?: { profileId?: string; modelId?: string },
+): Promise<{ summary: string; modelUsed: string }> {
   const chat = await prisma.chat.findUnique({
     where: { id },
     include: {
@@ -216,12 +239,16 @@ chatRoutes.post('/chats/:id/summarize', async (c) => {
       },
     },
   });
-  if (!chat) return c.json({ error: 'Chat not found' }, 404);
-  if (chat.messages.length === 0) return c.json({ error: 'Chat has no messages to summarize' }, 400);
+  if (!chat) throw new Error('Chat not found');
+  if (chat.messages.length === 0) throw new Error('Chat has no messages to summarize');
 
-  const profile = await prisma.modelProfile.findFirst({ where: { isActive: true } });
+  const settings = await getSummarySettings();
+  const targetProfileId = (override?.profileId ?? settings.profileId).trim();
+  const profile = targetProfileId
+    ? await prisma.modelProfile.findUnique({ where: { id: targetProfileId } })
+    : await prisma.modelProfile.findFirst({ where: { isActive: true } });
   if (!profile?.baseUrl) {
-    return c.json({ error: 'No active model endpoint configured.' }, 400);
+    throw new Error('No summarizer model endpoint configured.');
   }
 
   let meta: Record<string, any> = {};
@@ -241,21 +268,22 @@ chatRoutes.post('/chats/:id/summarize', async (c) => {
     .filter(Boolean)
     .join('\n\n');
 
-  // Keep transcript within a safe prompt size (~28k chars from newest end if huge)
   const trimmedTranscript = transcript.length > 28000 ? transcript.slice(-28000) : transcript;
   const promptText =
     'Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to 600 words or less. Your response should include nothing but the summary.';
 
+  const modelId = (override?.modelId ?? settings.modelId).trim() || profile.modelId || '';
   const apiKey = profile.secretKeyName
     ? getSecret(profile.secretKeyName)
     : (profile.providerType === 'colab' ? getSecret('GATEWAY_API_KEY') : '');
   const base = profile.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
   const url = `${base}/chat/completions`;
 
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 90000);
+  let res: Response;
   try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 90000);
-    const res = await fetch(url, {
+    res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -263,7 +291,7 @@ chatRoutes.post('/chats/:id/summarize', async (c) => {
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
       body: JSON.stringify({
-        model: profile.modelId || '',
+        model: modelId,
         stream: false,
         temperature: 0.4,
         max_tokens: 900,
@@ -277,24 +305,41 @@ chatRoutes.post('/chats/:id/summarize', async (c) => {
       }),
       signal: ac.signal,
     });
-    clearTimeout(timer);
-    if (!res.ok) {
-      const errTxt = await res.text().catch(() => '');
-      return c.json({ error: `HTTP ${res.status}: ${errTxt.slice(0, 200) || res.statusText}` }, 502);
-    }
-    const data = (await res.json()) as any;
-    const raw = String(data?.choices?.[0]?.message?.content ?? '');
-    const summary = splitThinkTags(raw).content.trim();
-    if (!summary) return c.json({ error: 'Model returned an empty summary.' }, 502);
-
-    meta.summary = summary;
-    await prisma.chat.update({
-      where: { id },
-      data: { groupSettingsJson: JSON.stringify(meta) },
-    });
-    return c.json({ ok: true, summary });
   } catch (err: any) {
-    return c.json({ error: err?.name === 'AbortError' ? 'Summarize timed out (90s)' : (err?.message ?? 'Summarize failed') }, 502);
+    throw new Error(err?.name === 'AbortError' ? 'Summarize timed out (90s)' : (err?.message ?? 'Summarize failed'));
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 200) || res.statusText}`);
+  }
+  const data = (await res.json()) as any;
+  const raw = String(data?.choices?.[0]?.message?.content ?? '');
+  const summary = splitThinkTags(raw).content.trim();
+  if (!summary) throw new Error('Model returned an empty summary.');
+
+  meta.summary = summary;
+  await prisma.chat.update({
+    where: { id },
+    data: { groupSettingsJson: JSON.stringify(meta) },
+  });
+  return { summary, modelUsed: modelId || profile.name };
+}
+
+chatRoutes.post('/chats/:id/summarize', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const result = await summarizeChatById(id, {
+      profileId: typeof body?.profileId === 'string' ? body.profileId : undefined,
+      modelId: typeof body?.modelId === 'string' ? body.modelId : undefined,
+    });
+    return c.json({ ok: true, ...result });
+  } catch (err: any) {
+    const msg = err?.message ?? 'Summarize failed';
+    return c.json({ error: msg }, msg === 'Chat not found' ? 404 : 502);
   }
 });
 
@@ -649,5 +694,18 @@ chatRoutes.post('/chats/:id/generate', async (c) => {
 
     await prisma.chat.update({ where: { id: chatId }, data: { updatedAt: new Date() } });
     await stream.writeSSE({ event: 'done', data: JSON.stringify({ message: savedMessage }) });
+
+    // Background auto-summarize every N new assistant responses (never blocks reply stream)
+    if (!regenerateMessageId) {
+      getSummarySettings()
+        .then(async (settings) => {
+          if (settings.everyN <= 0) return;
+          const count = await prisma.message.count({ where: { chatId, role: 'assistant' } });
+          if (count > 0 && count % settings.everyN === 0) {
+            await summarizeChatById(chatId);
+          }
+        })
+        .catch(() => {});
+    }
   });
 });

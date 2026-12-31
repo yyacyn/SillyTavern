@@ -22,6 +22,7 @@
   import GpuDrawer from './components/GpuDrawer.svelte';
   import ImageStudio from './components/ImageStudio.svelte';
   import ImagineModal from './components/ImagineModal.svelte';
+  import SummaryModal from './components/SummaryModal.svelte';
 
   let activeSection = $state<'home' | 'chat' | 'studio' | 'profiles'>('home');
   let viewMode = $state<ChatViewMode>((localStorage.getItem('st_view_mode') as ChatViewMode) || 'studio');
@@ -62,6 +63,7 @@
   let studioInitialMode = $state<'scene' | 'sheet'>('scene');
   let imagineModalOpen = $state(false);
   let imagineHint = $state('');
+  let summaryModalOpen = $state(false);
   let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
   let sidebarRef: Sidebar | undefined = $state();
@@ -544,18 +546,7 @@
               studioInitialMode = mode;
               activeSection = 'studio';
             }}
-            onSummarizeChat={async () => {
-              if (!activeChat) return;
-              const res = await api.summarizeChat(activeChat.id);
-              activeChat = await api.chat(activeChat.id);
-              showToast('Updated chat summary');
-              return res.summary;
-            }}
-            onSaveChatSummary={async (summary) => {
-              if (!activeChat) return;
-              await api.updateChat(activeChat.id, { summary });
-              activeChat = await api.chat(activeChat.id);
-            }}
+            onOpenSummary={() => (summaryModalOpen = true)}
             onClose={() => (inspectorOpen = false)}
           />
         </div>
@@ -664,6 +655,22 @@
     }
     recentChats = await api.chats();
     showToast('Inserted generated scene into chat');
+  }}
+/>
+
+<SummaryModal
+  open={summaryModalOpen}
+  chat={activeChat}
+  {profiles}
+  summarySettings={appConfig?.summary_settings ?? {}}
+  onClose={() => (summaryModalOpen = false)}
+  onUpdated={async (msg) => {
+    if (activeChat) activeChat = await api.chat(activeChat.id);
+    showToast(msg);
+  }}
+  onSettingsSaved={async () => {
+    const bundle = await api.profilesBundle();
+    appConfig = bundle.config;
   }}
 />
 

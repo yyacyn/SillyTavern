@@ -62,8 +62,11 @@ export const api = {
     req<ChatSummary>('/api/chats', { method: 'POST', body: JSON.stringify(payload) }),
   updateChat: (id: string, payload: Record<string, unknown>) =>
     req<ChatDetail>(`/api/chats/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  summarizeChat: (id: string) =>
-    req<{ ok: boolean; summary: string }>(`/api/chats/${id}/summarize`, { method: 'POST' }),
+  summarizeChat: (id: string, opts?: { profileId?: string; modelId?: string }) =>
+    req<{ ok: boolean; summary: string; modelUsed?: string }>(`/api/chats/${id}/summarize`, {
+      method: 'POST',
+      body: JSON.stringify(opts ?? {}),
+    }),
   deleteChat: (id: string) => req<{ ok: boolean }>(`/api/chats/${id}`, { method: 'DELETE' }),
 
   addMessage: (chatId: string, payload: { content: string; role?: string; speakerName?: string; images?: string[] }) =>

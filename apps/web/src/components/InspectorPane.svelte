@@ -22,8 +22,7 @@
     onAutolinkLorebooks,
     onToggleLorebookGlobal,
     onOpenStudio,
-    onSummarizeChat,
-    onSaveChatSummary,
+    onOpenSummary,
     onClose,
   }: {
     character: CharacterSummary | null;
@@ -44,8 +43,7 @@
     onAutolinkLorebooks: () => void;
     onToggleLorebookGlobal: (lorebookId: string, isGlobal: boolean) => void;
     onOpenStudio?: (mode: 'scene' | 'sheet') => void;
-    onSummarizeChat?: () => Promise<string | void>;
-    onSaveChatSummary?: (summary: string) => void;
+    onOpenSummary?: () => void;
     onClose?: () => void;
   } = $props();
 
@@ -176,34 +174,15 @@
   });
 
   let stageImage = $derived(selectedThumbPath || character?.avatarPath || null);
-  let chatSummaryDraft = $state('');
-  let summarizing = $state(false);
-  let summaryError = $state('');
-
-  $effect(() => {
-    void chat?.id;
-    summaryError = '';
+  let chatSummaryWordCount = $derived.by(() => {
     try {
       const meta = JSON.parse(chat?.groupSettingsJson || '{}');
-      chatSummaryDraft = typeof meta?.summary === 'string' ? meta.summary : '';
+      const s = typeof meta?.summary === 'string' ? meta.summary.trim() : '';
+      return s ? s.split(/\s+/).length : 0;
     } catch {
-      chatSummaryDraft = '';
+      return 0;
     }
   });
-
-  async function runSummarize() {
-    if (!onSummarizeChat || summarizing) return;
-    summarizing = true;
-    summaryError = '';
-    try {
-      const next = await onSummarizeChat();
-      if (typeof next === 'string') chatSummaryDraft = next;
-    } catch (e: any) {
-      summaryError = e?.message ?? 'Failed to summarize chat';
-    } finally {
-      summarizing = false;
-    }
-  }
   const isVideo = (p: string | null) => Boolean(p && (/\.(mp4|webm)(\?|$)/i.test(p) || p.startsWith('data:video/')));
 
   function handleStageFile(files: FileList | null) {
@@ -298,30 +277,17 @@
           </div>
         </div>
 
-        {#if chat}
-          <div class="bg-card border border-[#292b30] rounded-xl p-3 space-y-2 select-text">
-            <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="font-medium text-text-sec">Chat summary</span>
-              <button
-                type="button"
-                disabled={summarizing}
-                onclick={runSummarize}
-                class="h-6 px-2.5 rounded-md bg-raised border border-hairline text-[11px] text-text hover:bg-bg disabled:opacity-50"
-              >
-                {summarizing ? 'Summarizing…' : 'Summarize'}
-              </button>
-            </div>
-            <textarea
-              bind:value={chatSummaryDraft}
-              onblur={() => onSaveChatSummary?.(chatSummaryDraft)}
-              rows="4"
-              placeholder="Click Summarize to generate a memory summary of the whole chat (auto-injected into prompt)…"
-              class="w-full p-2 bg-bg border border-hairline rounded-lg text-xs text-text-sec leading-relaxed outline-none focus:border-text-muted"
-            ></textarea>
-            {#if summaryError}
-              <p class="text-[11px] font-mono text-danger break-words">{summaryError}</p>
-            {/if}
-          </div>
+        {#if chat && onOpenSummary}
+          <button
+            type="button"
+            onclick={onOpenSummary}
+            class="w-full h-9 px-3 rounded-lg bg-card border border-hairline flex items-center justify-between text-xs text-text hover:bg-raised transition-colors"
+          >
+            <span class="font-medium">Summarize</span>
+            <span class="font-mono text-[11px] {chatSummaryWordCount > 0 ? 'text-live' : 'text-text-muted'}">
+              {chatSummaryWordCount > 0 ? `${chatSummaryWordCount} words` : 'Empty'}
+            </span>
+          </button>
         {/if}
 
         <!-- Add external URL or upload local media to Stage / Gallery -->
