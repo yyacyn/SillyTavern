@@ -149,6 +149,15 @@ export const api = {
 
   mediaList: (characterId?: string) =>
     req<any[]>(`/api/media${characterId ? `?characterId=${encodeURIComponent(characterId)}` : ''}`),
+  inspectMediaEndpoint: (endpointUrl?: string) =>
+    req<{
+      ok: boolean;
+      origin?: string;
+      routes?: string[];
+      autoImageRoute?: string | null;
+      autoTextRoute?: string | null;
+      error?: string;
+    }>(`/api/media/inspect${endpointUrl ? `?endpointUrl=${encodeURIComponent(endpointUrl)}` : ''}`),
   draftScenePrompt: (chatId: string, hint = '') =>
     req<{ prompt: string; fallback?: boolean }>('/api/media/draft-prompt', {
       method: 'POST',

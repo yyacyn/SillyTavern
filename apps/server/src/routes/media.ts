@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
 import { ASSETS_DIR, prisma } from '../db/client';
-import { runGradioGenerate } from '../services/gradioClient';
+import { inspectGradioEndpoints, runGradioGenerate } from '../services/gradioClient';
 import { getSecret } from '../services/secrets';
 import { getGatewayTarget } from './gpu';
 
@@ -48,6 +48,20 @@ async function resolveMediaEndpoint(requested: string | undefined): Promise<{ ur
       : (getSecret('IMAGE_API_KEY') || getSecret('api_key_sd_custom') || getSecret('GATEWAY_API_KEY') || getSecret('api_key_custom'));
   return { url, apiKey };
 }
+
+mediaRoutes.get('/media/inspect', async (c) => {
+  const endpointUrl = c.req.query('endpointUrl')?.trim() || undefined;
+  const target = await resolveMediaEndpoint(endpointUrl);
+  if (!target) {
+    return c.json({ ok: false, error: 'No endpoint configured' }, 400);
+  }
+  try {
+    const info = await inspectGradioEndpoints(target.url, target.apiKey, c.req.raw.signal);
+    return c.json({ ok: true, ...info });
+  } catch (err: any) {
+    return c.json({ ok: false, error: err?.message ?? 'Could not inspect endpoint' }, 502);
+  }
+});
 
 mediaRoutes.post('/media/generate', async (c) => {
   const body = await c.req.json().catch(() => ({}));
@@ -155,7 +169,7 @@ mediaRoutes.post('/media/generate', async (c) => {
       await prisma.chat.update({ where: { id: chatId }, data: { updatedAt: new Date() } });
     }
 
-    return c.json({ ok: true, asset, message }, 201);
+    return c.json({ ok: true, asset, message, usedEndpoint: result.usedEndpoint }, 201);
   } catch (err: any) {
     return c.json({ error: err?.message ?? 'Generation failed' }, 502);
   }

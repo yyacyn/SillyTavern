@@ -44,6 +44,12 @@
 
   let endpointChoice = $state<'default' | 'colab' | 'custom'>('default');
   let customUrl = $state('');
+  let detectedRoute = $state<{
+    loading: boolean;
+    autoImageRoute: string | null;
+    autoTextRoute: string | null;
+    error: string;
+  }>({ loading: false, autoImageRoute: null, autoTextRoute: null, error: '' });
 
   let selectedRefIds = $state<string[]>([]);
   let includeAvatarRef = $state(false);
@@ -150,11 +156,50 @@
     selectedRefIds.length + (includeAvatarRef && targetCharacter?.avatarPath ? 1 : 0),
   );
 
+  let activeRoute = $derived(
+    totalRefs > 0 ? detectedRoute.autoImageRoute : detectedRoute.autoTextRoute,
+  );
+
   function resolvedEndpointParam(): string | undefined {
     if (endpointChoice === 'colab') return 'colab';
     if (endpointChoice === 'custom') return customUrl.trim() || undefined;
     return mediaEndpointUrl || undefined;
   }
+
+  $effect(() => {
+    const param = resolvedEndpointParam();
+    const isCustomEmpty = endpointChoice === 'custom' && !param;
+    if (!param || isCustomEmpty) {
+      detectedRoute = { loading: false, autoImageRoute: null, autoTextRoute: null, error: '' };
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      detectedRoute = { loading: true, autoImageRoute: null, autoTextRoute: null, error: '' };
+      try {
+        const info = await api.inspectMediaEndpoint(param);
+        if (cancelled) return;
+        detectedRoute = {
+          loading: false,
+          autoImageRoute: info.autoImageRoute ?? null,
+          autoTextRoute: info.autoTextRoute ?? null,
+          error: info.ok ? '' : (info.error ?? ''),
+        };
+      } catch (e: any) {
+        if (cancelled) return;
+        detectedRoute = {
+          loading: false,
+          autoImageRoute: null,
+          autoTextRoute: null,
+          error: e?.message ?? 'Unavailable',
+        };
+      }
+    }, endpointChoice === 'custom' ? 350 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  });
 
   async function handleGenerate() {
     const cleanPrompt = prompt.trim();
@@ -443,6 +488,18 @@
           class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg text-xs font-mono text-text outline-none focus:border-text-muted"
         />
       {/if}
+      <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-bg border border-[#292b30] text-[11px] font-mono">
+        <span class="text-text-muted">Route</span>
+        {#if detectedRoute.loading}
+          <span class="text-text-muted">checking…</span>
+        {:else if activeRoute}
+          <span class="text-live">{activeRoute}</span>
+        {:else if detectedRoute.error}
+          <span class="text-text-muted truncate max-w-[200px]" title={detectedRoute.error}>unreachable</span>
+        {:else}
+          <span class="text-text-muted">none</span>
+        {/if}
+      </div>
     </div>
 
     <!-- Steps / Seed / Size -->

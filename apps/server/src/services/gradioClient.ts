@@ -20,6 +20,15 @@ export interface GradioGenerateResult {
   ext: string;
   mimeType: string;
   kind: 'image' | 'video';
+  usedEndpoint: string;
+}
+
+export interface GradioInspectResult {
+  origin: string;
+  apiPrefix: string;
+  routes: string[];
+  autoImageRoute: string | null;
+  autoTextRoute: string | null;
 }
 
 export function normalizeSpaceOrigin(rawUrl: string): string {
@@ -60,30 +69,9 @@ function mimeForFile(filePath: string): string {
   return 'image/png';
 }
 
-export async function runGradioGenerate(input: GradioGenerateInput): Promise<GradioGenerateResult> {
-  const origin = normalizeSpaceOrigin(input.spaceUrl);
-  if (!origin) throw new Error('Missing image/video endpoint URL.');
-
-  const authHeaders: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
-  if (input.apiKey) authHeaders.Authorization = `Bearer ${input.apiKey}`;
-
-  let apiPrefix = '/gradio_api';
-  let infoRes = await fetch(`${origin}/gradio_api/info`, { headers: authHeaders, signal: input.signal });
-  if (!infoRes.ok) {
-    apiPrefix = '';
-    infoRes = await fetch(`${origin}/info`, { headers: authHeaders, signal: input.signal });
-  }
-  if (!infoRes.ok) {
-    const body = await infoRes.text().catch(() => '');
-    throw new Error(`Endpoint info failed (${infoRes.status}): ${body.slice(0, 200) || infoRes.statusText}`);
-  }
-
-  const info = (await infoRes.json()) as any;
-  const endpoints: Record<string, any> = info?.named_endpoints ?? {};
+function pickAutoRoute(endpoints: Record<string, any>, hasRefs: boolean): string | null {
   const keys = Object.keys(endpoints);
-  if (keys.length === 0) throw new Error('Gradio endpoint exposed no named API routes.');
-
-  const hasRefs = (input.refFilePaths?.length ?? 0) > 0;
+  if (keys.length === 0) return null;
   const acceptsImage = (spec: any) =>
     Array.isArray(spec?.parameters) &&
     spec.parameters.some((p: any) => {
@@ -91,11 +79,61 @@ export async function runGradioGenerate(input: GradioGenerateInput): Promise<Gra
       const comp = String(p?.component ?? '').toLowerCase();
       return n === 'input_image' || n === 'image' || comp === 'image' || comp === 'gallery';
     });
+  return hasRefs
+    ? (endpoints['/edit'] ? '/edit' : keys.find((k) => acceptsImage(endpoints[k])) ?? keys[0])
+    : (endpoints['/generate'] ? '/generate' : keys.find((k) => !acceptsImage(endpoints[k])) ?? keys[0]);
+}
+
+async function fetchGradioInfo(origin: string, authHeaders: Record<string, string>, signal?: AbortSignal) {
+  let apiPrefix = '/gradio_api';
+  let infoRes = await fetch(`${origin}/gradio_api/info`, { headers: authHeaders, signal });
+  if (!infoRes.ok) {
+    apiPrefix = '';
+    infoRes = await fetch(`${origin}/info`, { headers: authHeaders, signal });
+  }
+  if (!infoRes.ok) {
+    const body = await infoRes.text().catch(() => '');
+    throw new Error(`Endpoint info failed (${infoRes.status}): ${body.slice(0, 200) || infoRes.statusText}`);
+  }
+  const info = (await infoRes.json()) as any;
+  const endpoints: Record<string, any> = info?.named_endpoints ?? {};
+  return { apiPrefix, endpoints };
+}
+
+export async function inspectGradioEndpoints(
+  spaceUrl: string,
+  apiKey?: string,
+  signal?: AbortSignal,
+): Promise<GradioInspectResult> {
+  const origin = normalizeSpaceOrigin(spaceUrl);
+  if (!origin) throw new Error('Missing image/video endpoint URL.');
+  const authHeaders: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
+  if (apiKey) authHeaders.Authorization = `Bearer ${apiKey}`;
+  const { apiPrefix, endpoints } = await fetchGradioInfo(origin, authHeaders, signal);
+  return {
+    origin,
+    apiPrefix,
+    routes: Object.keys(endpoints),
+    autoImageRoute: pickAutoRoute(endpoints, true),
+    autoTextRoute: pickAutoRoute(endpoints, false),
+  };
+}
+
+export async function runGradioGenerate(input: GradioGenerateInput): Promise<GradioGenerateResult> {
+  const origin = normalizeSpaceOrigin(input.spaceUrl);
+  if (!origin) throw new Error('Missing image/video endpoint URL.');
+
+  const authHeaders: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
+  if (input.apiKey) authHeaders.Authorization = `Bearer ${input.apiKey}`;
+
+  const { apiPrefix, endpoints } = await fetchGradioInfo(origin, authHeaders, input.signal);
+  const keys = Object.keys(endpoints);
+  if (keys.length === 0) throw new Error('Gradio endpoint exposed no named API routes.');
+
+  const hasRefs = (input.refFilePaths?.length ?? 0) > 0;
   const requested = input.endpoint
     ? (input.endpoint.startsWith('/') ? input.endpoint : `/${input.endpoint}`)
-    : hasRefs
-      ? (endpoints['/edit'] ? '/edit' : keys.find((k) => acceptsImage(endpoints[k])) ?? keys[0])
-      : (endpoints['/generate'] ? '/generate' : keys.find((k) => !acceptsImage(endpoints[k])) ?? keys[0]);
+    : pickAutoRoute(endpoints, hasRefs) ?? keys[0];
   const chosenKey = endpoints[requested] ? requested : keys[0];
   const endpointSpec = endpoints[chosenKey];
   const actualName = chosenKey.replace(/^\/+/, '');
@@ -227,6 +265,7 @@ export async function runGradioGenerate(input: GradioGenerateInput): Promise<Gra
       ext: isVid ? 'mp4' : 'png',
       mimeType,
       kind: isVid ? 'video' : 'image',
+      usedEndpoint: chosenKey,
     };
   }
 
@@ -248,5 +287,6 @@ export async function runGradioGenerate(input: GradioGenerateInput): Promise<Gra
     ext,
     mimeType: isVid ? `video/${ext}` : `image/${ext === 'jpg' ? 'jpeg' : ext}`,
     kind: isVid ? 'video' : 'image',
+    usedEndpoint: chosenKey,
   };
 }
