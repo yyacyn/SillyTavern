@@ -52,6 +52,7 @@
   let groupModalOpen = $state(false);
   let groupTitle = $state('');
   let groupMemberIds = $state<string[]>([]);
+  let lightboxUrl = $state<string | null>(null);
   let errorToast = $state('');
   let sidebarRef: Sidebar | undefined = $state();
 
@@ -269,15 +270,26 @@
   });
 
   function handleGlobalKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && lightboxUrl) {
+      lightboxUrl = null;
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       sidebarOpen = true;
       sidebarRef?.focusSearch();
     }
   }
+
+  function handleGlobalClick(e: MouseEvent) {
+    const target = e.target as HTMLElement | null;
+    if (target instanceof HTMLImageElement && target.classList.contains('chat-zoomable') && target.src) {
+      lightboxUrl = target.src;
+    }
+  }
 </script>
 
-<svelte:window onkeydown={handleGlobalKey} />
+<svelte:window onkeydown={handleGlobalKey} onclick={handleGlobalClick} />
 
 <div class="h-dvh w-screen flex flex-col overflow-hidden bg-bg text-text">
   <TopBar
@@ -477,6 +489,40 @@
         <button type="button" onclick={handleCreateGroup} class="h-9 px-4 rounded-lg bg-accent text-white text-xs font-medium">Create group</button>
       </div>
     </div>
+  </div>
+{/if}
+
+{#if lightboxUrl}
+  <div
+    role="dialog"
+    aria-label="Image preview"
+    tabindex="-1"
+    onclick={() => (lightboxUrl = null)}
+    onkeydown={(e) => e.key === 'Escape' && (lightboxUrl = null)}
+    class="fixed inset-0 bg-black/85 backdrop-blur-xs flex items-center justify-center z-50 p-4 cursor-zoom-out"
+  >
+    <img
+      src={lightboxUrl}
+      alt="Full preview"
+      referrerpolicy="no-referrer"
+      class="max-w-[94vw] max-h-[92vh] rounded-xl border border-hairline object-contain shadow-2xl"
+    />
+    <a
+      href={lightboxUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      onclick={(e) => e.stopPropagation()}
+      class="fixed top-4 right-14 px-3 py-1.5 rounded-lg bg-card/90 border border-hairline text-xs text-text-sec hover:text-text"
+    >
+      Open original
+    </a>
+    <button
+      type="button"
+      onclick={() => (lightboxUrl = null)}
+      class="fixed top-4 right-4 w-8 h-8 rounded-lg bg-card/90 border border-hairline text-sm text-text-sec hover:text-text"
+    >
+      ✕
+    </button>
   </div>
 {/if}
 

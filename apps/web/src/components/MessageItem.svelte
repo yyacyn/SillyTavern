@@ -110,7 +110,7 @@
                 <!-- svelte-ignore a11y_media_has_caption -->
                 <video src={assetUrl(mp)} controls playsinline class="max-h-60 rounded-lg border border-hairline bg-black"></video>
               {:else}
-                <img src={assetUrl(mp)} alt="Attachment" class="max-h-56 rounded-lg border border-hairline object-cover" />
+                <img src={assetUrl(mp)} alt="Attachment" class="chat-zoomable cursor-zoom-in max-h-56 rounded-lg border border-hairline object-cover" />
               {/if}
             {/each}
           </div>
@@ -198,7 +198,7 @@
                 <!-- svelte-ignore a11y_media_has_caption -->
                 <video src={assetUrl(mp)} controls playsinline class="max-h-72 rounded-xl border border-hairline bg-black"></video>
               {:else}
-                <img src={assetUrl(mp)} alt="Scene" class="max-h-72 rounded-xl border border-hairline object-cover" />
+                <img src={assetUrl(mp)} alt="Scene" class="chat-zoomable cursor-zoom-in max-h-72 rounded-xl border border-hairline object-cover" />
               {/if}
             {/each}
           </div>

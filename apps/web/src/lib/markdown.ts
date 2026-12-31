@@ -18,7 +18,7 @@ function renderMediaTag(url: string, alt = ''): string {
   if (/\.(mp4|webm)(\?.*)?$/i.test(cleanUrl)) {
     return `<video src="${safeUrl}" controls playsinline loop class="my-2.5 max-h-96 max-w-full rounded-xl border border-hairline bg-black"></video>`;
   }
-  return `<img src="${safeUrl}" alt="${safeAlt}" referrerpolicy="no-referrer" loading="lazy" class="my-2.5 max-h-96 max-w-full rounded-xl border border-hairline object-contain bg-card" />`;
+  return `<img src="${safeUrl}" alt="${safeAlt}" referrerpolicy="no-referrer" loading="lazy" class="chat-zoomable cursor-zoom-in my-2.5 max-h-96 max-w-full rounded-xl border border-hairline object-contain bg-card" />`;
 }
 
 export function renderProse(raw: string): string {
