@@ -3,6 +3,8 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import { ASSETS_DIR, prisma } from '../db/client';
 import { inspectGradioEndpoints, runGradioGenerate } from '../services/gradioClient';
+import { splitThinkTags, streamOpenAICompletion } from '../services/openaiStream';
+import { buildChatPrompt } from '../services/promptBuilder';
 import { getSecret } from '../services/secrets';
 import { getGatewayTarget } from './gpu';
 
@@ -229,7 +231,27 @@ mediaRoutes.post('/media/generate', async (c) => {
   }
 });
 
-// Draft image prompt using old SillyTavern's exact SD prompt templates + HF edit instruction
+function processQuietReply(str: string, naturalLanguage: boolean): string {
+  let out = splitThinkTags(str).content
+    .replace(/<think>[\s\S]*$/gi, '')
+    .replace(/^["'`“”]+|["'`“”]+$/g, '')
+    .trim();
+  if (!out) return '';
+  if (naturalLanguage) {
+    return out.replace(/\s+/g, ' ').trim();
+  }
+  out = out
+    .replaceAll('"', '')
+    .replaceAll('“', '')
+    .replaceAll('\n', ', ')
+    .normalize('NFD')
+    .replace(/[^a-zA-Z0-9.,:_(){}<>[\]/\-'|#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return out.split(',').map((x) => x.trim()).filter(Boolean).join(', ');
+}
+
+// Draft image prompt matching old SillyTavern's generateQuietPrompt() -> Generate('quiet')
 mediaRoutes.post('/media/draft-prompt', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const chatId = String(body?.chatId ?? '').trim();
@@ -239,16 +261,15 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const sourceMessage = String(body?.sourceMessage ?? '').trim();
   if (!chatId) return c.json({ error: 'chatId is required' }, 400);
 
+  const profile = await prisma.modelProfile.findFirst({
+    where: { isActive: true },
+    include: { preset: true },
+  });
   const chat = await prisma.chat.findUnique({
     where: { id: chatId },
     include: {
       persona: true,
       members: { include: { character: true }, orderBy: { sortOrder: 'asc' } },
-      messages: {
-        orderBy: { sortOrder: 'desc' },
-        take: mode === 'now' ? 2 : 8,
-        include: { swipes: { orderBy: { swipeIdx: 'asc' } } },
-      },
     },
   });
   if (!chat) return c.json({ error: 'Chat not found' }, 404);
@@ -258,41 +279,42 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
   const charName = char?.name || 'Character';
   const userName = defaultPersona?.name || 'User';
 
-  let chatSummary = '';
-  try {
-    const meta = JSON.parse(chat.groupSettingsJson || '{}');
-    if (typeof meta?.summary === 'string') chatSummary = meta.summary.trim();
-  } catch {}
-
-  const recentText = sourceMessage
-    ? `${charName}: ${sourceMessage.slice(0, 2400)}`
-    : [...chat.messages]
-        .reverse()
-        .map((m) => {
-          const content = (m.swipes[m.activeSwipeIdx]?.content ?? m.swipes[0]?.content ?? '')
-            .replace(/<think>[\s\S]*?<\/think>/gi, '')
-            .trim();
-          if (!content) return '';
-          return `${m.speakerName || (m.role === 'user' ? userName : charName)}: ${content.slice(0, 1200)}`;
-        })
-        .filter(Boolean)
-        .join('\n\n');
-
   const fallbackPrompt = [
     charName,
     hint || 'scene matching the latest message in the chat',
     'natural lighting, detailed environment, authentic skin texture',
   ].join(', ');
 
-  const profile = await prisma.modelProfile.findFirst({ where: { isActive: true } });
   if (!profile?.baseUrl) {
     return c.json({ prompt: fallbackPrompt, fallback: true, error: 'No active model endpoint configured.' });
   }
+
+  const preset = profile.preset;
+  let promptBlocks: any[] = [];
+  let extraBody: Record<string, unknown> = {};
+  try {
+    promptBlocks = JSON.parse(preset?.promptBlocksJson || '[]');
+  } catch {}
+  try {
+    extraBody = JSON.parse(preset?.extraBodyJson || '{}');
+  } catch {}
+
+  const built = await buildChatPrompt({
+    chatId,
+    speakerId: char?.id,
+    modelSpell: profile.modelSpell,
+    contextSize: preset?.contextSize ?? 16384,
+    maxTokens: preset?.maxTokens ?? 4096,
+    promptBlocks,
+  });
 
   const rawTemplate = ST_PROMPT_TEMPLATES[mode] ?? ST_PROMPT_TEMPLATES.scenario;
   let instruction = rawTemplate
     .replace(/\{\{char\}\}/gi, charName)
     .replace(/\{\{user\}\}/gi, userName);
+  if (sourceMessage) {
+    instruction = `Focus specifically on this message from ${charName}:\n"""\n${sourceMessage.slice(0, 2400)}\n"""\n\n${instruction}`;
+  }
   if (useAvatarEdit) {
     instruction = `${instruction}\n\n${HF_EDIT_INSTRUCTION}`;
   }
@@ -300,72 +322,58 @@ mediaRoutes.post('/media/draft-prompt', async (c) => {
     instruction = `${instruction}\n\nAdditional user direction: ${hint}`;
   }
 
+  // Exact old ST Generate('quiet') pattern: reuse full chat context + append quietPrompt as final user turn
+  const messages = [...built.messages, { role: 'user' as const, content: instruction }];
   const apiKey = profile.secretKeyName
     ? getSecret(profile.secretKeyName)
     : (profile.providerType === 'colab' ? getSecret('GATEWAY_API_KEY') : '');
-  const base = profile.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
-  const url = `${base}/chat/completions`;
 
   const ac = new AbortController();
   const onAbort = () => ac.abort();
   c.req.raw.signal.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => ac.abort(), 45000);
+
+  let fullContent = '';
+  let sawReasoning = false;
+  let streamErr = '';
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'ngrok-skip-browser-warning': 'true',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model: profile.modelId || '',
-        stream: false,
-        temperature: 0.5,
-        max_tokens: 4096,
-        reasoning_effort: 'low',
-        messages: [
-          {
-            role: 'system',
-            content: [
-              char?.description ? `Character (${charName}):\n${char.description.slice(0, 1000)}` : '',
-              chatSummary ? `Story summary so far:\n${chatSummary}` : '',
-              recentText ? `Recent chat context:\n${recentText}` : '',
-            ].filter(Boolean).join('\n\n'),
-          },
-          { role: 'user', content: `${instruction}\n\nDo not output thinking steps. Output ONLY the final image prompt.` },
-        ],
-      }),
+    for await (const ev of streamOpenAICompletion({
+      baseUrl: profile.baseUrl,
+      apiKey,
+      providerType: profile.providerType,
+      model: profile.modelId,
+      messages,
+      temperature: preset?.temperature ?? 0.85,
+      topP: preset?.topP ?? 0.92,
+      minP: preset?.minP ?? 0.05,
+      topK: preset?.topK ?? 0,
+      repPen: preset?.repPen ?? 1.08,
+      presencePen: preset?.presencePen ?? 0,
+      dryMultiplier: preset?.dryMultiplier ?? 0,
+      reasoningEffort: preset?.reasoningEffort ?? 'low',
+      maxTokens: preset?.maxTokens ?? 4096,
+      extraBody,
       signal: ac.signal,
-    });
-    if (!res.ok) {
-      const errTxt = await res.text().catch(() => '');
-      return c.json({
-        prompt: fallbackPrompt,
-        fallback: true,
-        error: `HTTP ${res.status}: ${errTxt.slice(0, 180) || res.statusText}`,
-      });
+    })) {
+      if (ev.type === 'error') {
+        streamErr = ev.error ?? 'Stream error';
+        break;
+      }
+      if (ev.type === 'reasoning' && ev.text) sawReasoning = true;
+      else if (ev.type === 'token' && ev.text) fullContent += ev.text;
     }
-    const data = (await res.json()) as any;
-    const choice = data?.choices?.[0];
-    const rawContent = choice?.message?.content;
-    const rawStr = Array.isArray(rawContent)
-      ? rawContent.map((p: any) => (typeof p === 'string' ? p : String(p?.text ?? ''))).join('')
-      : String(rawContent ?? '');
-    const cleaned = rawStr
-      .replace(/<think>[\s\S]*?<\/think>/gi, '')
-      .replace(/<think>[\s\S]*$/gi, '')
-      .replace(/^["'`]+|["'`]+$/g, '')
-      .trim();
+
+    if (streamErr) {
+      return c.json({ prompt: fallbackPrompt, fallback: true, error: streamErr });
+    }
+    const cleaned = processQuietReply(fullContent, useAvatarEdit || mode === 'scenario');
     if (!cleaned) {
-      const finish = choice?.finish_reason ?? 'unknown';
-      const ateReasoning = Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning || /<think>/i.test(rawStr));
       return c.json({
         prompt: fallbackPrompt,
         fallback: true,
-        error: ateReasoning
-          ? `Model spent all tokens on reasoning (finish_reason: ${finish}).`
-          : `Model returned empty prompt (finish_reason: ${finish}).`,
+        error: sawReasoning || /<think>/i.test(fullContent)
+          ? 'Model spent all tokens on reasoning without outputting a prompt.'
+          : 'Prompt generation produced no text.',
       });
     }
     return c.json({ prompt: cleaned, fallback: false });
