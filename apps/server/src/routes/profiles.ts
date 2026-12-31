@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
 import { ASSETS_DIR, prisma } from '../db/client';
-import { listSecretStatuses, setSecret } from '../services/secrets';
+import {
+  activateSecretEntry,
+  addSecretEntry,
+  deleteSecretEntry,
+  listSecretSlots,
+  listSecretStatuses,
+  setSecret,
+} from '../services/secrets';
 
 export const profileRoutes = new Hono();
 
@@ -21,7 +28,36 @@ profileRoutes.get('/profiles', async (c) => {
       configMap[row.key] = {};
     }
   }
-  return c.json({ profiles, presets, personas, config: configMap, secrets: listSecretStatuses() });
+  return c.json({
+    profiles,
+    presets,
+    personas,
+    config: configMap,
+    secrets: listSecretStatuses(),
+    secretSlots: listSecretSlots(),
+  });
+});
+
+profileRoutes.post('/secrets/entry', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const slot = String(body?.slot ?? '').trim();
+  const label = String(body?.label ?? '').trim();
+  const value = String(body?.value ?? '').trim();
+  if (!slot || !value) return c.json({ error: 'slot and value are required' }, 400);
+  const entry = addSecretEntry(slot, label, value, true);
+  return c.json({ ok: true, entry, secretSlots: listSecretSlots() }, 201);
+});
+
+profileRoutes.post('/secrets/:slot/:id/activate', async (c) => {
+  const ok = activateSecretEntry(c.req.param('slot'), c.req.param('id'));
+  if (!ok) return c.json({ error: 'Key not found' }, 404);
+  return c.json({ ok: true, secretSlots: listSecretSlots() });
+});
+
+profileRoutes.delete('/secrets/:slot/:id', async (c) => {
+  const ok = deleteSecretEntry(c.req.param('slot'), c.req.param('id'));
+  if (!ok) return c.json({ error: 'Key not found' }, 404);
+  return c.json({ ok: true, secretSlots: listSecretSlots() });
 });
 
 profileRoutes.post('/profiles', async (c) => {

@@ -34,6 +34,7 @@
   let personas = $state<Persona[]>([]);
   let appConfig = $state<Record<string, any>>({});
   let secrets = $state<Record<string, boolean>>({});
+  let secretSlots = $state<Record<string, Array<{ id: string; label: string; active: boolean }>>>({});
 
   let activeCharacter = $state<CharacterSummary | null>(null);
   let activeGallery = $state<MediaAsset[]>([]);
@@ -81,6 +82,7 @@
     personas = profBundle.personas;
     appConfig = profBundle.config;
     secrets = profBundle.secrets;
+    secretSlots = profBundle.secretSlots ?? {};
   }
 
   async function selectCharacter(ch: CharacterSummary) {
@@ -303,6 +305,7 @@
         {personas}
         config={appConfig}
         {secrets}
+        {secretSlots}
         onRefresh={bootstrap}
       />
     {:else if activeSection === 'studio'}

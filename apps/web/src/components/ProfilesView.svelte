@@ -7,16 +7,18 @@
     personas = [],
     config = {},
     secrets = {},
+    secretSlots = {},
     onRefresh,
   }: {
     profiles: ModelProfile[];
     personas: Persona[];
     config: Record<string, any>;
     secrets: Record<string, boolean>;
+    secretSlots: Record<string, Array<{ id: string; label: string; active: boolean }>>;
     onRefresh: () => void;
   } = $props();
 
-  let subTab = $state<'connections' | 'spells' | 'personas' | 'data'>('connections');
+  let subTab = $state<'connections' | 'keys' | 'spells' | 'personas' | 'data'>('connections');
   let gatewayUrl = $state('');
   let gatewayKey = $state('');
   let mediaUrl = $state('');
@@ -24,6 +26,53 @@
   let lanPin = $state('');
   let statusMsg = $state('');
   let importing = $state(false);
+
+  // Multi-key manager state
+  let addingSlot = $state<string | null>(null);
+  let newKeyLabel = $state('');
+  let newKeyValue = $state('');
+  let newCustomSlot = $state('');
+
+  const SLOT_GROUPS: Array<{ title: string; slots: Array<{ key: string; name: string }> }> = [
+    {
+      title: 'Main chat API keys',
+      slots: [
+        { key: 'api_key_custom', name: 'Custom / Colab / Kobold' },
+        { key: 'api_key_openrouter', name: 'OpenRouter' },
+        { key: 'api_key_workers_ai', name: 'Cloudflare Workers AI' },
+        { key: 'api_key_huggingface', name: 'HuggingFace (Chat)' },
+      ],
+    },
+    {
+      title: 'Image & media gen API keys',
+      slots: [
+        { key: 'api_key_sd_huggingface', name: 'HuggingFace Space (Image Gen)' },
+        { key: 'api_key_sd_custom', name: 'Custom Image Gen' },
+      ],
+    },
+  ];
+
+  async function addKeyToSlot(slot: string) {
+    if (!newKeyValue.trim()) return;
+    await api.addSecretEntry(slot, newKeyLabel.trim(), newKeyValue.trim());
+    newKeyLabel = '';
+    newKeyValue = '';
+    addingSlot = null;
+    statusMsg = `Added key to ${slot}`;
+    onRefresh();
+  }
+
+  async function activateKey(slot: string, id: string) {
+    await api.activateSecretEntry(slot, id);
+    statusMsg = `Switched active key for ${slot}`;
+    onRefresh();
+  }
+
+  async function removeKey(slot: string, id: string) {
+    await api.deleteSecretEntry(slot, id);
+    statusMsg = `Removed key from ${slot}`;
+    onRefresh();
+  }
 
   // Selected chat profile editor + add new endpoint state
   let editingId = $state<string | null>(null);
@@ -135,7 +184,7 @@
   <!-- Settings Nav (horizontal strip on mobile, sidebar on desktop) -->
   <aside class="w-full md:w-64 shrink-0 bg-deep border-b md:border-b-0 md:border-r border-hairline p-2.5 md:p-4 flex md:flex-col gap-1 overflow-x-auto select-none">
     <div class="hidden md:block px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
-    {#each [['connections', 'Connections'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
+    {#each [['connections', 'Connections'], ['keys', 'API keys'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
       <button
         type="button"
         onclick={() => (subTab = id as typeof subTab)}
@@ -269,6 +318,87 @@
           <button type="button" onclick={saveGateway} class="h-9 px-5 rounded-lg bg-accent text-white text-[13px] font-medium hover:brightness-110">
             Save changes
           </button>
+        </div>
+      {:else if subTab === 'keys'}
+        <div>
+          <h2 class="text-[22px] font-medium text-text">API keys</h2>
+          <p class="text-[13.5px] text-text-sec mt-1">Each provider or image generator can hold multiple labeled keys. Click a key to make it active.</p>
+        </div>
+
+        {#each SLOT_GROUPS as group}
+          <div class="space-y-3">
+            <div class="text-xs font-medium text-text-muted">{group.title}</div>
+            {#each group.slots as slot}
+              {@const entries = secretSlots[slot.key] ?? []}
+              <div class="bg-card border border-hairline rounded-xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-sm font-medium text-text">{slot.name}</div>
+                    <div class="text-[11.5px] font-mono text-text-muted">{slot.key} · {entries.length} key{entries.length === 1 ? '' : 's'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onclick={() => {
+                      addingSlot = addingSlot === slot.key ? null : slot.key;
+                      newKeyLabel = '';
+                      newKeyValue = '';
+                    }}
+                    class="h-8 px-3 rounded-lg bg-raised border border-hairline text-xs text-text hover:bg-bg"
+                  >
+                    {addingSlot === slot.key ? 'Cancel' : '+ Add key'}
+                  </button>
+                </div>
+
+                {#if addingSlot === slot.key}
+                  <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-1 text-xs">
+                    <input bind:value={newKeyLabel} placeholder="Label (e.g. colab, main)" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+                    <input type="password" bind:value={newKeyValue} placeholder="Paste API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+                    <button type="button" onclick={() => addKeyToSlot(slot.key)} class="h-8 px-3 rounded-lg bg-accent text-white font-medium">Save</button>
+                  </div>
+                {/if}
+
+                {#if entries.length > 0}
+                  <div class="space-y-1">
+                    {#each entries as entry (entry.id)}
+                      <div class="h-9 px-3 rounded-lg flex items-center justify-between gap-2 {entry.active ? 'bg-raised border border-hairline' : 'bg-bg/50 border border-[#292b30]'}">
+                        <button type="button" onclick={() => activateKey(slot.key, entry.id)} class="flex items-center gap-2.5 min-w-0 flex-1 text-left">
+                          <span class="w-1.5 h-1.5 rounded-full {entry.active ? 'bg-live' : 'bg-text-muted'} shrink-0"></span>
+                          <span class="text-xs {entry.active ? 'text-text font-medium' : 'text-text-sec'} truncate">{entry.label}</span>
+                        </button>
+                        <div class="flex items-center gap-3 text-[11.5px] font-mono shrink-0">
+                          <span class="{entry.active ? 'text-live' : 'text-text-muted'}">{entry.active ? 'Active' : 'Use'}</span>
+                          <button type="button" onclick={() => removeKey(slot.key, entry.id)} class="text-text-muted hover:text-danger font-sans">Delete</button>
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="text-xs text-text-muted">No keys stored in this slot.</div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/each}
+
+        <!-- Add custom key slot for future models -->
+        <div class="bg-card border border-hairline rounded-xl p-4 space-y-2.5">
+          <div class="text-sm font-medium text-text">Add key for another model / provider</div>
+          <div class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+            <input bind:value={newCustomSlot} placeholder="Slot (e.g. api_key_video)" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+            <input bind:value={newKeyLabel} placeholder="Label" class="sm:col-span-1 h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none" />
+            <input type="password" bind:value={newKeyValue} placeholder="API key" class="sm:col-span-2 h-8 px-2.5 bg-bg border border-hairline rounded-lg font-mono text-text outline-none" />
+            <button
+              type="button"
+              onclick={() => {
+                if (!newCustomSlot.trim() || !newKeyValue.trim()) return;
+                addKeyToSlot(newCustomSlot.trim());
+                newCustomSlot = '';
+              }}
+              class="h-8 px-3 rounded-lg bg-accent text-white font-medium"
+            >
+              Add
+            </button>
+          </div>
         </div>
       {:else if subTab === 'spells'}
         <div>

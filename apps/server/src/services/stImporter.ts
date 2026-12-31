@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DEFAULT_PROMPT_BLOCKS, type ImportStats } from '@silliertavern/shared';
 import { ASSETS_DIR, prisma } from '../db/client';
 import { decodePngCard } from './pngCardCodec';
-import { setSecret } from './secrets';
+import { importSillyTavernSecrets } from './secrets';
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm']);
 
@@ -397,6 +397,12 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
               : baseUrl.includes('ngrok') || baseUrl.includes('trycloudflare')
                 ? 'colab'
                 : 'openai_compat';
+        const secretSlot =
+          providerType === 'openrouter'
+            ? 'api_key_openrouter'
+            : providerType === 'workers_ai'
+              ? 'api_key_workers_ai'
+              : 'api_key_custom';
         await prisma.modelProfile.upsert({
           where: { name },
           create: {
@@ -404,7 +410,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             providerType,
             baseUrl,
             modelId: String(p?.model ?? ''),
-            secretKeyName: providerType === 'colab' ? 'GATEWAY_API_KEY' : `API_KEY_${safeSlug(name).toUpperCase()}`,
+            secretKeyName: secretSlot,
             presetId: defaultPreset.id,
             isActive: name.toLowerCase() === 'colab',
           },
@@ -412,6 +418,7 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
             providerType,
             baseUrl,
             modelId: String(p?.model ?? ''),
+            secretKeyName: secretSlot,
           },
         });
         stats.profiles++;
@@ -440,24 +447,12 @@ export async function importFromSillyTavern(sourceDir: string): Promise<ImportSt
     }
   }
 
-  // Copy active custom API key into local secrets.json (never logged)
+  // Copy all multi-key slots from SillyTavern's secrets.json (never logged)
   const stSecretsPath = path.join(sourceDir, 'secrets.json');
-  if (fs.existsSync(stSecretsPath)) {
-    try {
-      const stSecrets = JSON.parse(fs.readFileSync(stSecretsPath, 'utf8'));
-      const custom = stSecrets?.api_key_custom;
-      let keyVal = '';
-      if (typeof custom === 'string') keyVal = custom.trim();
-      else if (Array.isArray(custom)) {
-        const active = custom.find((e: any) => e?.active && typeof e?.value === 'string' && e.value.trim());
-        keyVal = active?.value?.trim() || custom.at(-1)?.value?.trim() || '';
-      }
-      if (keyVal) {
-        setSecret('GATEWAY_API_KEY', keyVal);
-      }
-    } catch {
-      // ignore unreadable secrets
-    }
+  try {
+    importSillyTavernSecrets(stSecretsPath);
+  } catch {
+    // ignore unreadable secrets
   }
 
   return stats;

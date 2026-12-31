@@ -82,6 +82,7 @@ export const api = {
       personas: Persona[];
       config: Record<string, any>;
       secrets: Record<string, boolean>;
+      secretSlots: Record<string, Array<{ id: string; label: string; active: boolean }>>;
     }>('/api/profiles'),
   createProfile: (payload: Record<string, unknown>) =>
     req<ModelProfile>('/api/profiles', { method: 'POST', body: JSON.stringify(payload) }),
@@ -94,6 +95,19 @@ export const api = {
     req<{ ok: boolean; secrets: Record<string, boolean> }>('/api/secrets', {
       method: 'POST',
       body: JSON.stringify({ key, value }),
+    }),
+  addSecretEntry: (slot: string, label: string, value: string) =>
+    req<{ ok: boolean }>('/api/secrets/entry', {
+      method: 'POST',
+      body: JSON.stringify({ slot, label, value }),
+    }),
+  activateSecretEntry: (slot: string, id: string) =>
+    req<{ ok: boolean }>(`/api/secrets/${encodeURIComponent(slot)}/${encodeURIComponent(id)}/activate`, {
+      method: 'POST',
+    }),
+  deleteSecretEntry: (slot: string, id: string) =>
+    req<{ ok: boolean }>(`/api/secrets/${encodeURIComponent(slot)}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     }),
   setConfig: (key: string, value: Record<string, unknown>) =>
     req<{ key: string; value: unknown }>(`/api/config/${key}`, {

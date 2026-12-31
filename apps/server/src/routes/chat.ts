@@ -423,7 +423,10 @@ chatRoutes.post('/chats/:id/generate', async (c) => {
     excludeMessageId: regenerateMessageId,
   });
 
-  const apiKey = profile.secretKeyName ? getSecret(profile.secretKeyName) : getSecret('GATEWAY_API_KEY');
+  const apiKey =
+    (profile.secretKeyName ? getSecret(profile.secretKeyName) : '') ||
+    getSecret('api_key_custom') ||
+    getSecret('GATEWAY_API_KEY');
 
   return streamSSE(c, async (stream) => {
     await stream.writeSSE({
