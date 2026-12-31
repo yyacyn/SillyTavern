@@ -1,0 +1,19 @@
+{
+  "name": "silliertavern",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "bun --filter '*' dev",
+    "dev:server": "bun --filter @silliertavern/server dev",
+    "dev:web": "bun --filter @silliertavern/web dev",
+    "db:generate": "bun --filter @silliertavern/server db:generate",
+    "db:push": "bun --filter @silliertavern/server db:push",
+    "db:studio": "bun --filter @silliertavern/server db:studio",
+    "import:st": "bun --filter @silliertavern/server import:st",
+    "typecheck": "bun --filter '*' typecheck"
+  }
+}

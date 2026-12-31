@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Character {
+  id             String   @id @default(cuid())
+  sourceFile     String?  @unique
+  name           String
+  avatarPath     String?
+  chatAvatarPath String?
+  description    String   @default("")
+  personality    String   @default("")
+  scenario       String   @default("")
+  firstMes       String   @default("")
+  mesExample     String   @default("")
+  systemPrompt   String   @default("")
+  creatorNotes   String   @default("")
+  extraJson      String   @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  chatMembers ChatMember[]
+  mediaAssets MediaAsset[]
+  lorebooks   CharacterLorebook[]
+}
+
+model Persona {
+  id          String   @id @default(cuid())
+  name        String
+  avatarPath  String?
+  description String   @default("")
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  chats Chat[]
+}
+
+model Chat {
+  id                String   @id @default(cuid())
+  sourceFile        String?  @unique
+  title             String
+  personaId         String?
+  parentChatId      String?
+  branchFromMsgId   String?
+  isGroup           Boolean  @default(false)
+  groupSettingsJson String   @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  persona    Persona?     @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  parentChat Chat?        @relation("ChatBranches", fields: [parentChatId], references: [id], onDelete: SetNull)
+  branches   Chat[]       @relation("ChatBranches")
+  members    ChatMember[]
+  messages   Message[]
+}
+
+model ChatMember {
+  id          String  @id @default(cuid())
+  chatId      String
+  characterId String
+  muted       Boolean @default(false)
+  sortOrder   Int     @default(0)
+
+  chat      Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, characterId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  chatId         String
+  role           String   // "user" | "assistant" | "system"
+  speakerId      String?
+  speakerName    String   @default("")
+  activeSwipeIdx Int      @default(0)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  chat   Chat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  swipes Swipe[]
+
+  @@index([chatId, sortOrder])
+}
+
+model Swipe {
+  id             String   @id @default(cuid())
+  messageId      String
+  swipeIdx       Int      @default(0)
+  content        String   @default("")
+  reasoning      String?
+  modelName      String?
+  mediaPathsJson String   @default("[]")
+  tokenCount     Int?
+  createdAt      DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, swipeIdx])
+}
+
+model MediaAsset {
+  id              String   @id @default(cuid())
+  characterId     String?
+  filePath        String   @unique
+  mimeType        String   @default("image/png")
+  kind            String   @default("gallery") // "avatar" | "chat_avatar" | "gallery" | "sheet" | "scene" | "video"
+  prompt          String?
+  refAssetIdsJson String   @default("[]")
+  createdAt       DateTime @default(now())
+
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@index([characterId, createdAt])
+}
+
+model Lorebook {
+  id          String   @id @default(cuid())
+  sourceFile  String?  @unique
+  name        String
+  isGlobal    Boolean  @default(false)
+  scanDepth   Int      @default(4)
+  tokenBudget Int      @default(2048)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entries    LoreEntry[]
+  characters CharacterLorebook[]
+}
+
+model LoreEntry {
+  id         String  @id @default(cuid())
+  lorebookId String
+  title      String  @default("")
+  keysJson   String  @default("[]")
+  isRegex    Boolean @default(false)
+  content    String  @default("")
+  position   String  @default("before_char") // "before_char" | "after_char" | "depth"
+  depth      Int     @default(4)
+  enabled    Boolean @default(true)
+  priority   Int     @default(100)
+
+  lorebook Lorebook @relation(fields: [lorebookId], references: [id], onDelete: Cascade)
+
+  @@index([lorebookId])
+}
+
+model CharacterLorebook {
+  characterId String
+  lorebookId  String
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  lorebook  Lorebook  @relation(fields: [lorebookId], references: [id], onDelete: Cascade)
+
+  @@id([characterId, lorebookId])
+}
+
+model Preset {
+  id               String   @id @default(cuid())
+  name             String   @unique
+  temperature      Float    @default(0.85)
+  topP             Float    @default(0.92)
+  minP             Float    @default(0.05)
+  topK             Int      @default(0)
+  repPen           Float    @default(1.08)
+  presencePen      Float    @default(0.0)
+  dryMultiplier    Float    @default(0.0)
+  reasoningEffort  String   @default("low") // "off" | "low" | "on"
+  maxTokens        Int      @default(1024)
+  contextSize      Int      @default(16384)
+  promptBlocksJson String   @default("[]")
+  stopStringsJson  String   @default("[]")
+  extraBodyJson    String   @default("{}")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  profiles ModelProfile[]
+}
+
+model ModelProfile {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  providerType  String   @default("openai_compat") // "openai_compat" | "colab" | "openrouter" | "workers_ai"
+  baseUrl       String   @default("")
+  secretKeyName String   @default("")
+  modelId       String   @default("")
+  colabModelKey String?
+  modelSpell    String   @default("")
+  presetId      String?
+  isActive      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  preset Preset? @relation(fields: [presetId], references: [id], onDelete: SetNull)
+}
+
+model AppConfig {
+  key       String   @id
+  valueJson String   @default("{}")
+  updatedAt DateTime @updatedAt
+}
