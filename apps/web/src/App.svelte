@@ -233,6 +233,7 @@
   function changeViewMode(m: ChatViewMode) {
     viewMode = m;
     if (m === 'split_character' || m === 'story') sidebarOpen = false;
+    if (m !== 'studio') inspectorOpen = false;
     localStorage.setItem('st_view_mode', m);
   }
 
@@ -326,14 +327,15 @@
         onNewChat={startNewChat}
       />
 
-      {#if inspectorOpen && viewMode === 'studio'}
+      {#if inspectorOpen}
+        {@const overlayInspector = viewMode !== 'studio'}
         <button
           type="button"
           aria-label="Close inspector"
           onclick={() => (inspectorOpen = false)}
-          class="fixed inset-0 top-14 bg-black/60 z-30 lg:hidden"
+          class="fixed inset-0 top-14 bg-black/60 z-30 {overlayInspector ? '' : 'lg:hidden'}"
         ></button>
-        <div class="fixed inset-y-0 top-14 right-0 z-40 flex lg:static lg:z-auto">
+        <div class="fixed inset-y-0 top-14 right-0 z-40 flex {overlayInspector ? '' : 'lg:static lg:z-auto'}">
           <InspectorPane
             character={activeCharacter}
             gallery={activeGallery}
