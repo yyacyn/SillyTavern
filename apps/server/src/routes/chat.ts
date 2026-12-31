@@ -77,22 +77,32 @@ chatRoutes.post('/chats', async (c) => {
     },
   });
 
-  // Seed character's firstMes greeting for 1:1 chats
+  // Seed character's firstMes + alternate_greetings as swipes for 1:1 chats
   const primaryChar = chars[0];
-  if (!isGroup && primaryChar?.firstMes?.trim()) {
-    await prisma.message.create({
-      data: {
-        chatId: chat.id,
-        role: 'assistant',
-        speakerId: primaryChar.id,
-        speakerName: primaryChar.name,
-        activeSwipeIdx: 0,
-        sortOrder: 0,
-        swipes: {
-          create: [{ swipeIdx: 0, content: primaryChar.firstMes.trim() }],
+  if (!isGroup && primaryChar) {
+    let altGreetings: string[] = [];
+    try {
+      const extra = JSON.parse(primaryChar.extraJson || '{}');
+      if (Array.isArray(extra?.alternate_greetings)) {
+        altGreetings = extra.alternate_greetings.map((g: unknown) => String(g ?? '').trim()).filter(Boolean);
+      }
+    } catch {}
+    const allGreetings = [primaryChar.firstMes?.trim(), ...altGreetings].filter((g): g is string => Boolean(g));
+    if (allGreetings.length > 0) {
+      await prisma.message.create({
+        data: {
+          chatId: chat.id,
+          role: 'assistant',
+          speakerId: primaryChar.id,
+          speakerName: primaryChar.name,
+          activeSwipeIdx: 0,
+          sortOrder: 0,
+          swipes: {
+            create: allGreetings.map((content, idx) => ({ swipeIdx: idx, content })),
+          },
         },
-      },
-    });
+      });
+    }
   }
 
   return c.json(chat, 201);

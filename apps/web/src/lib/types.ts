@@ -24,6 +24,7 @@ export interface CharacterSummary {
   mesExample?: string;
   systemPrompt: string;
   creatorNotes?: string;
+  extraJson?: string;
   createdAt?: string;
   lastChatAt?: string | null;
   _count?: { chatMembers: number; mediaAssets: number };

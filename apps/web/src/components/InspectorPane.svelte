@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DEFAULT_PROMPT_BLOCKS, type PromptBlock } from '@silliertavern/shared';
-  import { assetUrl } from '../lib/markdown';
+  import { assetUrl, renderProse } from '../lib/markdown';
   import type { CharacterSummary, LorebookSummary, MatchedLore, MediaAsset, ModelProfile, Preset } from '../lib/types';
 
   let {
@@ -44,6 +44,12 @@
   let cMesExample = $state('');
   let cSystemPrompt = $state('');
   let cCreatorNotes = $state('');
+  let altGreetings = $state<string[]>([]);
+  let editNotes = $state(false);
+  let greetingsModalOpen = $state(false);
+  let newGreetingDraft = $state('');
+  let editingGreetingIdx = $state<number | null>(null);
+  let editingGreetingText = $state('');
 
   let spellDraft = $state('');
   let temp = $state(0.85);
@@ -61,6 +67,7 @@
   $effect(() => {
     void character?.id;
     selectedThumbPath = null;
+    editNotes = false;
     cName = character?.name ?? '';
     cDesc = character?.description ?? '';
     cPersonality = character?.personality ?? '';
@@ -69,7 +76,58 @@
     cMesExample = character?.mesExample ?? '';
     cSystemPrompt = character?.systemPrompt ?? '';
     cCreatorNotes = character?.creatorNotes ?? '';
+    try {
+      const extra = JSON.parse(character?.extraJson || '{}');
+      altGreetings = Array.isArray(extra?.alternate_greetings)
+        ? extra.alternate_greetings.map((g: unknown) => String(g ?? ''))
+        : [];
+    } catch {
+      altGreetings = [];
+    }
   });
+
+  function saveCard(nextAltGreetings?: string[]) {
+    const alts = nextAltGreetings ?? altGreetings;
+    let extra: Record<string, unknown> = {};
+    try {
+      extra = JSON.parse(character?.extraJson || '{}');
+    } catch {}
+    extra.alternate_greetings = alts;
+    onSaveCharacter({
+      name: cName,
+      description: cDesc,
+      personality: cPersonality,
+      scenario: cScenario,
+      firstMes: cFirstMes,
+      mesExample: cMesExample,
+      systemPrompt: cSystemPrompt,
+      creatorNotes: cCreatorNotes,
+      extraJson: JSON.stringify(extra),
+    });
+  }
+
+  function addAlternateGreeting() {
+    const text = newGreetingDraft.trim();
+    if (!text) return;
+    altGreetings = [...altGreetings, text];
+    newGreetingDraft = '';
+    saveCard(altGreetings);
+  }
+
+  function deleteAlternateGreeting(idx: number) {
+    altGreetings = altGreetings.filter((_, i) => i !== idx);
+    saveCard(altGreetings);
+  }
+
+  function saveEditedGreeting(idx: number) {
+    if (idx === -1) {
+      cFirstMes = editingGreetingText;
+    } else {
+      altGreetings = altGreetings.map((g, i) => (i === idx ? editingGreetingText : g));
+    }
+    editingGreetingIdx = null;
+    saveCard(altGreetings);
+  }
 
   $effect(() => {
     spellDraft = activeProfile?.modelSpell ?? '';
@@ -232,52 +290,87 @@
       {/if}
     {:else if activeTab === 'card'}
       {#if character}
-        <div class="space-y-3 text-xs">
+        <div class="space-y-2.5 text-xs">
           <div class="space-y-1">
             <span class="text-text-sec">Name</span>
             <input bind:value={cName} class="w-full h-8 px-2.5 bg-bg border border-hairline rounded-lg text-text outline-none focus:border-text-muted" />
           </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Description</span>
-            <textarea bind:value={cDesc} rows="6" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Personality</span>
-            <textarea bind:value={cPersonality} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Scenario</span>
-            <textarea bind:value={cScenario} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">First message</span>
-            <textarea bind:value={cFirstMes} rows="4" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Example dialogue</span>
-            <textarea bind:value={cMesExample} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Character system prompt</span>
-            <textarea bind:value={cSystemPrompt} rows="3" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
-          <div class="space-y-1">
-            <span class="text-text-sec">Creator notes</span>
-            <textarea bind:value={cCreatorNotes} rows="2" class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-text-sec leading-relaxed outline-none focus:border-text-muted"></textarea>
-          </div>
+
+          <!-- Greetings button (opens modal to view all & add greetings) -->
           <button
             type="button"
-            onclick={() =>
-              onSaveCharacter({
-                name: cName,
-                description: cDesc,
-                personality: cPersonality,
-                scenario: cScenario,
-                firstMes: cFirstMes,
-                mesExample: cMesExample,
-                systemPrompt: cSystemPrompt,
-                creatorNotes: cCreatorNotes,
-              })}
+            onclick={() => (greetingsModalOpen = true)}
+            class="w-full h-9 px-3 rounded-lg bg-raised border border-hairline flex items-center justify-between text-xs text-text hover:bg-card transition-colors"
+          >
+            <span class="font-medium">Greetings ({(cFirstMes.trim() ? 1 : 0) + altGreetings.length})</span>
+            <span class="text-text-sec">+ Add / View all</span>
+          </button>
+
+          <!-- Collapsible Card Info Dropdowns -->
+          <details open class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium flex items-center justify-between select-none">
+              <span>Creator notes</span>
+            </summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30] space-y-2">
+              {#if editNotes || !cCreatorNotes.trim()}
+                <textarea bind:value={cCreatorNotes} rows="4" placeholder="Creator notes (supports Markdown & image/video URLs)..." class="w-full p-2 bg-bg border border-hairline rounded-lg text-text-sec leading-relaxed outline-none focus:border-text-muted"></textarea>
+                {#if cCreatorNotes.trim()}
+                  <button type="button" onclick={() => (editNotes = false)} class="text-[11px] text-text-sec hover:text-text">Preview media</button>
+                {/if}
+              {:else}
+                <div class="text-xs text-text-sec leading-relaxed break-words">
+                  {@html renderProse(cCreatorNotes)}
+                </div>
+                <button type="button" onclick={() => (editNotes = true)} class="text-[11px] text-text-muted hover:text-text">Edit notes</button>
+              {/if}
+            </div>
+          </details>
+
+          <details open class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">Description</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cDesc} rows="6" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <details class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">Personality</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cPersonality} rows="3" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <details class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">Scenario</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cScenario} rows="3" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <details class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">First message</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cFirstMes} rows="4" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <details class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">Example dialogue</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cMesExample} rows="3" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <details class="bg-card border border-[#292b30] rounded-lg">
+            <summary class="px-3 py-2 cursor-pointer text-text font-medium select-none">Character system prompt</summary>
+            <div class="px-3 pb-3 pt-1 border-t border-[#292b30]">
+              <textarea bind:value={cSystemPrompt} rows="3" class="w-full p-2 bg-bg border border-hairline rounded-lg text-text leading-relaxed outline-none focus:border-text-muted"></textarea>
+            </div>
+          </details>
+
+          <button
+            type="button"
+            onclick={() => saveCard()}
             class="w-full h-9 rounded-lg bg-accent text-white font-medium hover:brightness-110"
           >
             Save character card
@@ -424,3 +517,99 @@
     {/if}
   </div>
 </aside>
+
+<!-- Greetings Modal (View all & Add alternate greetings) -->
+{#if greetingsModalOpen && character}
+  <div class="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center z-50 p-4 select-text">
+    <div class="w-full max-w-2xl max-h-[85vh] bg-card border border-hairline rounded-2xl flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-[#292b30] flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-medium text-text">{character.name} — Greetings</h3>
+          <p class="text-xs text-text-muted mt-0.5">All greetings load as swipes on new chats.</p>
+        </div>
+        <button type="button" onclick={() => (greetingsModalOpen = false)} class="text-text-muted hover:text-text">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6 space-y-4">
+        <!-- Main greeting (#1) -->
+        <div class="bg-bg border border-hairline rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-mono text-text-sec">#1 · Main greeting</span>
+            <button
+              type="button"
+              onclick={() => {
+                editingGreetingIdx = -1;
+                editingGreetingText = cFirstMes;
+              }}
+              class="text-text-muted hover:text-text"
+            >
+              Edit
+            </button>
+          </div>
+          {#if editingGreetingIdx === -1}
+            <textarea bind:value={editingGreetingText} rows="5" class="w-full p-2.5 bg-card border border-hairline rounded-lg text-xs text-text outline-none"></textarea>
+            <div class="flex justify-end gap-2">
+              <button type="button" onclick={() => (editingGreetingIdx = null)} class="px-3 py-1 rounded-md bg-raised text-xs text-text-sec">Cancel</button>
+              <button type="button" onclick={() => saveEditedGreeting(-1)} class="px-3 py-1 rounded-md bg-accent text-white text-xs font-medium">Save</button>
+            </div>
+          {:else}
+            <div class="text-sm text-text leading-relaxed">
+              {@html renderProse(cFirstMes || '(Empty)')}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Alternate greetings (#2..N) -->
+        {#each altGreetings as g, idx}
+          <div class="bg-bg border border-hairline rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-mono text-text-muted">#{idx + 2} · Alternate</span>
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  onclick={() => {
+                    editingGreetingIdx = idx;
+                    editingGreetingText = g;
+                  }}
+                  class="text-text-muted hover:text-text"
+                >
+                  Edit
+                </button>
+                <button type="button" onclick={() => deleteAlternateGreeting(idx)} class="text-text-muted hover:text-danger">
+                  Delete
+                </button>
+              </div>
+            </div>
+            {#if editingGreetingIdx === idx}
+              <textarea bind:value={editingGreetingText} rows="5" class="w-full p-2.5 bg-card border border-hairline rounded-lg text-xs text-text outline-none"></textarea>
+              <div class="flex justify-end gap-2">
+                <button type="button" onclick={() => (editingGreetingIdx = null)} class="px-3 py-1 rounded-md bg-raised text-xs text-text-sec">Cancel</button>
+                <button type="button" onclick={() => saveEditedGreeting(idx)} class="px-3 py-1 rounded-md bg-accent text-white text-xs font-medium">Save</button>
+              </div>
+            {:else}
+              <div class="text-sm text-text leading-relaxed">
+                {@html renderProse(g)}
+              </div>
+            {/if}
+          </div>
+        {/each}
+
+        <!-- Add new greeting -->
+        <div class="bg-deep border border-hairline rounded-xl p-4 space-y-2.5">
+          <div class="text-xs font-medium text-text">Add another greeting</div>
+          <textarea
+            bind:value={newGreetingDraft}
+            rows="4"
+            placeholder="Write a new alternate greeting (supports Markdown & image/video URLs)..."
+            class="w-full p-2.5 bg-bg border border-hairline rounded-lg text-sm text-text placeholder:text-text-muted outline-none focus:border-text-muted"
+          ></textarea>
+          <div class="flex justify-end">
+            <button type="button" onclick={addAlternateGreeting} class="h-8 px-4 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">
+              Add greeting
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{/if}

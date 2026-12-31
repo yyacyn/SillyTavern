@@ -107,6 +107,7 @@ app.patch('/api/characters/:id', async (c) => {
       ...(typeof body?.mesExample === 'string' ? { mesExample: body.mesExample } : {}),
       ...(typeof body?.systemPrompt === 'string' ? { systemPrompt: body.systemPrompt } : {}),
       ...(typeof body?.creatorNotes === 'string' ? { creatorNotes: body.creatorNotes } : {}),
+      ...(typeof body?.extraJson === 'string' ? { extraJson: body.extraJson } : {}),
     },
   });
   return c.json(updated);
