@@ -257,7 +257,7 @@
   </aside>
 
   <!-- Right Settings Canvas -->
-  <div class="flex-1 overflow-y-auto px-4 sm:px-8 md:px-12 py-5 sm:py-8">
+  <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-8 md:px-12 py-5 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
     <div class="max-w-[820px] space-y-6">
       {#if statusMsg}
         <div class="px-3.5 py-2 rounded-lg bg-card border border-hairline text-xs font-mono text-live flex justify-between items-center">

@@ -58,7 +58,7 @@
   });
 </script>
 
-<main class="flex-1 overflow-y-auto bg-bg px-4 sm:px-8 py-6 sm:py-8">
+<main class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-bg px-4 sm:px-8 py-6 sm:py-8">
   <div class="max-w-[1280px] mx-auto space-y-8">
     <!-- Recent Chats -->
     {#if recentChats.length > 0}

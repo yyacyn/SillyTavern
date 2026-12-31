@@ -8,6 +8,7 @@
     activeCharacter = null,
     gallery = [],
     viewMode = 'studio',
+    chatLoading = false,
     isGenerating = false,
     streamingText = '',
     streamingReasoning = '',
@@ -33,6 +34,7 @@
     activeCharacter: CharacterSummary | null;
     gallery: MediaAsset[];
     viewMode: ChatViewMode;
+    chatLoading?: boolean;
     isGenerating: boolean;
     streamingText: string;
     streamingReasoning: string;
@@ -169,7 +171,7 @@
 />
 
 <div
-  class="flex-1 min-w-0 flex flex-col md:flex-row relative bg-bg overflow-hidden"
+  class="flex-1 min-w-0 min-h-0 flex flex-col md:flex-row relative bg-bg overflow-hidden"
   role="region"
   aria-label="Chat workspace"
   ondragover={(e) => e.preventDefault()}
@@ -180,7 +182,7 @@
 >
   <!-- Split-Character Full-Bleed Image (top banner on mobile, wide left half on desktop, seamless fade into #1E1F22 chat) -->
   {#if viewMode === 'split_character' && activeCharacter}
-    <div class="w-full h-64 sm:h-72 md:h-auto md:w-[50%] md:max-w-[760px] md:min-w-[360px] shrink-0 relative overflow-hidden select-none bg-[#1a1b1f]">
+    <div class="w-full h-48 sm:h-64 md:h-auto md:w-[50%] md:max-w-[760px] md:min-w-[360px] shrink-0 relative overflow-hidden select-none bg-[#1a1b1f]">
       {#if activeSplitPath}
         <img
           src={assetUrl(activeSplitPath)}
@@ -193,7 +195,7 @@
       <div class="pointer-events-none absolute inset-x-0 bottom-0 h-28 md:h-32 bg-gradient-to-t from-bg via-bg/60 md:via-transparent to-transparent"></div>
 
       {#if splitPickerOpen && splitImages.length > 0}
-        <div class="absolute left-5 right-12 bottom-16 bg-deep/90 backdrop-blur-md border border-hairline rounded-xl p-2 flex gap-2 overflow-x-auto">
+        <div class="absolute left-3 right-3 sm:left-5 sm:right-12 bottom-14 sm:bottom-16 bg-deep/90 backdrop-blur-md border border-hairline rounded-xl p-2 flex gap-2 overflow-x-auto">
           {#each splitImages as item, idx (item.id)}
             <button
               type="button"
@@ -243,11 +245,11 @@
   {/if}
 
   <!-- Main Chat Column -->
-  <div class="flex-1 min-w-0 flex flex-col relative">
+  <div class="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden">
     <!-- Chat Header -->
     <div class="h-12 sm:h-14 shrink-0 px-3 sm:px-7 flex items-center justify-between gap-2 border-b {viewMode === 'split_character' ? 'border-transparent' : 'border-[#292b30]'} relative z-10">
-      <div class="flex items-center gap-3 min-w-0">
-        <h1 class="text-[16px] font-medium text-text truncate">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <h1 class="text-[15px] sm:text-[16px] font-medium text-text truncate">
           {chat?.isGroup ? chat.title : (activeCharacter?.name ?? 'Select a character')}
         </h1>
         {#if chat && estimatedTokens > 0}
@@ -257,7 +259,7 @@
         {/if}
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {#if activeCharacter}
           <button
             type="button"
@@ -350,12 +352,12 @@
     {/if}
 
     {#if !chat}
-      <div class="flex-1 flex items-center justify-center text-sm text-text-muted">
-        Pick a character or group chat from the sidebar to begin.
+      <div class="flex-1 flex items-center justify-center text-sm text-text-muted px-4 text-center">
+        {chatLoading && activeCharacter ? `Loading ${activeCharacter.name}…` : 'Pick a character or group chat from the sidebar to begin.'}
       </div>
     {:else if viewMode === 'visual_novel'}
       <!-- Visual Novel Mode -->
-      <div class="flex-1 flex flex-col justify-between items-center p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] overflow-hidden relative bg-gradient-to-b from-[#23252b] via-bg to-[#141518]">
+      <div class="flex-1 min-h-0 flex flex-col justify-between items-center p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] overflow-hidden relative bg-gradient-to-b from-[#23252b] via-bg to-[#141518]">
         <div class="flex-1 min-h-0 flex items-center justify-center w-full max-w-xl py-1 sm:py-2">
           {#if activeSplitPath}
             <img src={assetUrl(activeSplitPath)} alt={activeCharacter?.name ?? ''} class="max-h-full rounded-xl border border-hairline object-contain" />
@@ -409,7 +411,7 @@
       </div>
     {:else}
       <!-- Scrollable Message List (Studio, Split Character, Story, Compact) -->
-      <div bind:this={scrollEl} class="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-7">
+      <div bind:this={scrollEl} class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4 sm:py-7" style="-webkit-overflow-scrolling: touch;">
         <div class="mx-auto {viewMode === 'story' ? 'max-w-[680px] space-y-6' : viewMode === 'compact' ? 'max-w-[740px] space-y-3' : 'max-w-[720px] space-y-7'}">
           {#if viewMode === 'story'}
             <h2 class="text-2xl font-medium text-text pb-2">{chat.title}</h2>

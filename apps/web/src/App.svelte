@@ -45,6 +45,8 @@
   let activeChat = $state<ChatDetail | null>(null);
   let matchedLore = $state<MatchedLore[]>([]);
   let estimatedTokens = $state(0);
+  let chatLoading = $state(false);
+  let navSeq = 0;
 
   let isGenerating = $state(false);
   let streamingText = $state('');
@@ -113,32 +115,62 @@
   });
 
   async function selectCharacter(ch: CharacterSummary) {
+    const seq = ++navSeq;
     activeSection = 'chat';
+    activeCharacter = ch;
+    activeChat = null;
+    activeGallery = [];
+    matchedLore = [];
+    estimatedTokens = 0;
+    chatLoading = true;
     if (window.innerWidth < 768 || viewMode === 'split_character' || viewMode === 'story') sidebarOpen = false;
-    const full = await api.character(ch.id);
-    activeCharacter = full;
-    activeGallery = full.mediaAssets ?? [];
+    try {
+      const [full, existingChats] = await Promise.all([
+        api.character(ch.id),
+        api.chats({ characterId: ch.id }),
+      ]);
+      if (seq !== navSeq) return;
+      activeCharacter = full;
+      activeGallery = full.mediaAssets ?? [];
 
-    const existingChats = await api.chats({ characterId: ch.id });
-    const nonGroup = existingChats.find((c) => !c.isGroup);
-    if (nonGroup) {
-      activeChat = await api.chat(nonGroup.id);
-    } else {
-      const created = await api.createChat({ characterIds: [ch.id] });
-      activeChat = await api.chat(created.id);
+      const nonGroup = existingChats.find((c) => !c.isGroup);
+      const chatId = nonGroup ? nonGroup.id : (await api.createChat({ characterIds: [ch.id] })).id;
+      if (seq !== navSeq) return;
+      const detail = await api.chat(chatId);
+      if (seq !== navSeq) return;
+      activeChat = detail;
+    } catch (e: any) {
+      if (seq === navSeq) showToast(e?.message ?? 'Failed to open character chat');
+    } finally {
+      if (seq === navSeq) chatLoading = false;
     }
   }
 
   async function selectChat(chatId: string) {
+    const seq = ++navSeq;
     activeSection = 'chat';
+    activeChat = null;
+    matchedLore = [];
+    estimatedTokens = 0;
+    chatLoading = true;
     if (window.innerWidth < 768 || viewMode === 'split_character' || viewMode === 'story') sidebarOpen = false;
-    const detail = await api.chat(chatId);
-    activeChat = detail;
-    const primaryChar = detail.members[0]?.character;
-    if (primaryChar) {
-      const full = await api.character(primaryChar.id);
-      activeCharacter = full;
-      activeGallery = full.mediaAssets ?? [];
+    try {
+      const detail = await api.chat(chatId);
+      if (seq !== navSeq) return;
+      activeChat = detail;
+      const primaryChar = detail.members[0]?.character;
+      if (primaryChar) {
+        activeCharacter = primaryChar;
+        activeGallery = [];
+        const full = await api.character(primaryChar.id);
+        if (seq !== navSeq) return;
+        activeCharacter = full;
+        activeGallery = full.mediaAssets ?? [];
+      }
+    } catch (e: any) {
+      if (seq === navSeq) showToast(e?.message ?? 'Failed to open chat');
+    } finally {
+      if (seq === navSeq) chatLoading = false;
     }
   }
 
@@ -414,6 +446,7 @@
         {activeCharacter}
         gallery={activeGallery}
         {viewMode}
+        {chatLoading}
         {isGenerating}
         {streamingText}
         {streamingReasoning}

@@ -108,9 +108,9 @@
   }
 </script>
 
-<header class="h-14 shrink-0 bg-deep border-b border-hairline px-2.5 sm:px-5 flex items-center justify-between gap-2 select-none z-20">
-  <div class="flex items-center gap-2 sm:gap-5 min-w-0">
-    <div class="flex items-center gap-1.5 sm:gap-3">
+<header class="h-14 shrink-0 bg-deep border-b border-hairline px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2 select-none z-20">
+  <div class="flex items-center gap-1.5 sm:gap-5 shrink-0 min-w-0">
+    <div class="flex items-center gap-1 sm:gap-3 shrink-0">
       {#if activeSection === 'chat'}
         <button
           type="button"
@@ -127,52 +127,56 @@
       <button
         type="button"
         onclick={() => onSelectSection('home')}
-        class="flex items-center gap-2 px-1 h-8 hover:opacity-90 transition-opacity"
+        class="flex items-center gap-2 px-1 h-8 hover:opacity-90 transition-opacity shrink-0"
         title="Home"
         aria-label="Home"
       >
         <span class="w-2.5 h-2.5 sm:w-2 sm:h-2 rounded-[2px] bg-accent shrink-0"></span>
-        <span class="text-[15px] font-semibold tracking-tight text-text hidden sm:inline">SillierTavern</span>
+        <span class="text-[15px] font-semibold tracking-tight text-text hidden md:inline">SillierTavern</span>
       </button>
     </div>
 
-    <nav class="flex items-center gap-1 bg-bg border border-[#292b30] rounded-lg p-1">
+    <nav class="flex items-center gap-0.5 sm:gap-1 bg-bg border border-[#292b30] rounded-lg p-0.5 sm:p-1 shrink-0">
       <button
         type="button"
         onclick={() => onSelectSection('chat')}
-        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-[13px] transition-colors {activeSection === 'chat' ? 'bg-raised text-text font-medium' : 'text-text-sec hover:text-text'}"
+        aria-label="Chat"
+        title="Chat"
+        class="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-md text-xs sm:text-[13px] transition-colors {activeSection === 'chat' ? 'bg-raised text-text font-medium' : 'text-text-sec hover:text-text'}"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
-        Chat
+        <span class="hidden sm:inline">Chat</span>
       </button>
       <button
         type="button"
         onclick={() => onSelectSection('studio')}
-        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs sm:text-[13px] transition-colors {activeSection === 'studio' ? 'bg-raised text-text font-medium' : 'text-text-sec hover:text-text'}"
+        aria-label="Image Studio"
+        title="Image Studio"
+        class="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-md text-xs sm:text-[13px] transition-colors {activeSection === 'studio' ? 'bg-raised text-text font-medium' : 'text-text-sec hover:text-text'}"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" />
         </svg>
-        <span class="hidden sm:inline">Image</span> Studio
+        <span class="hidden sm:inline">Image Studio</span>
       </button>
     </nav>
   </div>
 
-  <div class="flex items-center gap-2 sm:gap-4 shrink-0">
-    <div class="relative">
+  <div class="flex items-center gap-1 sm:gap-4 min-w-0 justify-end">
+    <div class="relative min-w-0">
       <button
         type="button"
         onclick={handlePillClick}
-        class="flex items-center gap-2 bg-card border {menuOpen ? 'border-accent' : 'border-hairline'} rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-mono hover:bg-raised transition-colors max-w-[160px] sm:max-w-[320px] tabular-nums"
+        class="flex items-center gap-1.5 sm:gap-2 bg-card border {menuOpen ? 'border-accent' : 'border-hairline'} rounded-lg px-2 sm:px-3 py-1.5 text-xs font-mono hover:bg-raised transition-colors max-w-[130px] sm:max-w-[280px] w-full tabular-nums"
         title={activeIsColab ? 'Open Colab GPU Controller' : 'Switch model or test connection'}
       >
         <span class="w-1.5 h-1.5 rounded-full shrink-0 {pillDotClass}"></span>
         {#if gpuPillVram}
-          <span class="text-text-sec hidden md:inline">{gpuPillVram}</span>
+          <span class="text-text-sec hidden md:inline shrink-0">{gpuPillVram}</span>
         {:else if activeIsColab && gpuStatus?.online}
-          <span class="text-text-sec hidden md:inline">Colab</span>
+          <span class="text-text-sec hidden md:inline shrink-0">Colab</span>
         {/if}
         <span class="text-text font-medium truncate">{activeModelLabel}</span>
       </button>
@@ -184,7 +188,7 @@
           onclick={() => (menuOpen = false)}
           class="fixed inset-0 z-30 cursor-default"
         ></button>
-        <div class="fixed sm:absolute right-2.5 sm:right-0 top-14 sm:top-auto sm:mt-2 w-[calc(100vw-20px)] sm:w-80 max-w-80 bg-card border border-hairline rounded-xl p-3 shadow-2xl z-40 space-y-3 text-xs">
+        <div class="fixed sm:absolute right-2.5 sm:right-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-auto sm:mt-2 w-[calc(100vw-20px)] sm:w-80 max-w-80 bg-card border border-hairline rounded-xl p-3 shadow-2xl z-40 space-y-3 text-xs">
           {#if activeProfile}
             <div class="space-y-1.5">
               <div class="flex items-center justify-between gap-2">
@@ -290,7 +294,7 @@
     <button
       type="button"
       onclick={() => onSelectSection('profiles')}
-      class="text-[13px] hidden sm:inline transition-colors {activeSection === 'profiles' ? 'text-text font-medium' : 'text-text-sec hover:text-text'}"
+      class="text-[13px] hidden sm:inline shrink-0 transition-colors {activeSection === 'profiles' ? 'text-text font-medium' : 'text-text-sec hover:text-text'}"
     >
       Profiles
     </button>
@@ -298,7 +302,7 @@
     <button
       type="button"
       onclick={() => onSelectSection('profiles')}
-      class="sm:hidden w-8 h-8 rounded-md flex items-center justify-center transition-colors {activeSection === 'profiles' ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
+      class="sm:hidden w-8 h-8 rounded-md shrink-0 flex items-center justify-center transition-colors {activeSection === 'profiles' ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
       title="Profiles & API keys"
       aria-label="Profiles & API keys"
     >
@@ -311,7 +315,7 @@
       <button
         type="button"
         onclick={onToggleInspector}
-        class="w-8 h-8 sm:w-7 sm:h-7 rounded-md flex items-center justify-center transition-colors {inspectorOpen ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
+        class="w-8 h-8 sm:w-7 sm:h-7 rounded-md shrink-0 flex items-center justify-center transition-colors {inspectorOpen ? 'text-text bg-raised' : 'text-text-muted hover:text-text hover:bg-raised'}"
         title="Toggle Stage & Inspector"
         aria-label="Toggle Stage & Inspector"
       >
