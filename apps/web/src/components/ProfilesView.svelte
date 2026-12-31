@@ -18,7 +18,8 @@
     onRefresh: () => void;
   } = $props();
 
-  let subTab = $state<'connections' | 'spells' | 'personas' | 'data'>('connections');
+  let subTab = $state<'connections' | 'spells' | 'personas' | 'notes' | 'data'>('connections');
+  let userNotes = $state('');
   let gatewayUrl = $state('');
   let gatewayKey = $state('');
   let mediaUrl = $state('');
@@ -85,7 +86,14 @@
   $effect(() => {
     gatewayUrl = config?.colab_gateway_url?.url ?? '';
     mediaUrl = config?.media_endpoint_url?.url ?? '';
+    userNotes = config?.user_notes?.text ?? '';
   });
+
+  async function saveNotes() {
+    await api.setConfig('user_notes', { text: userNotes });
+    statusMsg = 'Saved notes';
+    onRefresh();
+  }
 
   function startEditProfile(p: ModelProfile) {
     addingNew = false;
@@ -245,7 +253,7 @@
   <!-- Settings Nav (horizontal strip on mobile, sidebar on desktop) -->
   <aside class="w-full md:w-64 shrink-0 bg-deep border-b md:border-b-0 md:border-r border-hairline p-2.5 md:p-4 flex md:flex-col gap-1 overflow-x-auto select-none">
     <div class="hidden md:block px-2.5 pb-2 text-xs font-medium text-text-muted">Profiles &amp; settings</div>
-    {#each [['connections', 'Connections'], ['spells', 'Model spells'], ['personas', 'Personas'], ['data', 'Data & access']] as [id, label]}
+    {#each [['connections', 'Connections'], ['spells', 'Model spells'], ['personas', 'Personas'], ['notes', 'Notes'], ['data', 'Data & access']] as [id, label]}
       <button
         type="button"
         onclick={() => (subTab = id as typeof subTab)}
@@ -513,6 +521,24 @@
               <p class="text-xs text-text-sec whitespace-pre-wrap">{per.description || 'No description'}</p>
             </div>
           {/each}
+        </div>
+      {:else if subTab === 'notes'}
+        <div>
+          <h2 class="text-[22px] font-medium text-text">Notes</h2>
+          <p class="text-[13.5px] text-text-sec mt-1">Personal scratchpad saved locally in your database.</p>
+        </div>
+        <div class="bg-card border border-hairline rounded-xl p-3.5 sm:p-5 space-y-3">
+          <textarea
+            bind:value={userNotes}
+            rows="14"
+            placeholder="Prompts, reminders, model notes…"
+            class="w-full p-3 bg-bg border border-hairline rounded-lg font-mono text-xs text-text leading-relaxed outline-none focus:border-text-muted"
+          ></textarea>
+          <div class="flex justify-end">
+            <button type="button" onclick={saveNotes} class="h-9 px-5 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">
+              Save notes
+            </button>
+          </div>
         </div>
       {:else}
         <div>
